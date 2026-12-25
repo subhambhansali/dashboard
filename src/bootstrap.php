@@ -62,7 +62,8 @@ function page_top(string $title, string $bodyClass = 'plain'): void
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . h($title) . '</title>'
         . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&amp;display=swap">'
-        . '<link rel="stylesheet" href="' . h(asset('app.css')) . '"></head><body class="' . h($bodyClass) . '">'
+        . '<link rel="stylesheet" href="' . h(asset('app.css')) . '">'
+        . ($bodyClass === 'plain' ? '<script defer src="' . h(asset('password.js')) . '"></script>' : '') . '</head><body class="' . h($bodyClass) . '">'
         . ($bodyClass === 'plain' ? '<header><div class="w"><div class="ws"><a href="./">Dashboard</a></div></div></header><main class="w narrow">' : '');
 }
 

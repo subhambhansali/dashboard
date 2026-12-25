@@ -36,6 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'The current password is not right.';
         } elseif (strlen($new) < 10) {
             $error = 'Use a new password of at least 10 characters.';
+        } elseif ($new !== (string)($_POST['again'] ?? '')) {
+            $error = 'The new password and the confirmation are not the same.';
         } else {
             q('UPDATE users SET password = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $session['user_id']]);
             q('DELETE FROM sessions WHERE user_id = ? AND token <> ?', [$session['user_id'], $session['token']]);
@@ -58,7 +60,8 @@ page_top('Settings');
 <section><h2>Change password</h2>
 <form method="post" class="stack"><?= $csrf ?><input type="hidden" name="act" value="password">
 <label>Current password<input type="password" name="old" autocomplete="current-password" required></label>
-<label>New password, 10 characters or more<input type="password" name="new" autocomplete="new-password" minlength="10" required></label><button>Change password</button></form></section>
+<label>New password, 10 characters or more<input type="password" name="new" autocomplete="new-password" minlength="10" required></label>
+<label>Confirm new password<input type="password" name="again" autocomplete="new-password" minlength="10" required></label><button>Change password</button></form></section>
 <section><h2>Signed in as <?= h($session['login']) ?></h2>
 <form method="post"><?= $csrf ?><input type="hidden" name="act" value="out"><button>Sign out</button></form></section>
 <?php page_end();
