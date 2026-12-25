@@ -94,7 +94,7 @@ function load_state(): array
 {
     $state = [];
     foreach (TABLES as $table => $_) {
-        $state[$table] = array_map(fn($r) => out($table, $r), q("SELECT * FROM `$table` ORDER BY seq")->fetchAll());
+        $state[$table] = array_map(fn($r) => out($table, $r), q("SELECT * FROM `$table` ORDER BY " . ($table === 'meters' ? 'prio = 0, prio, seq' : 'seq'))->fetchAll());
     }
     foreach (SETTINGS as $name => $default) {
         $state[$name] = (float)(get_setting($name) ?? $default);

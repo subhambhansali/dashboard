@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const WS = ['personal', 'business'];
 
@@ -25,7 +25,8 @@ const TABLES = [
         'to' => 'str:80', 'invoice' => 'str:60', 'packages' => 'num', 'freight' => 'num', 'terms' => ['To pay', 'Paid'],
         'status' => ['Pending', 'Received', 'Sent to party', 'Delivered']],
     'meters' => ['ws' => WS, 'name' => 'str:120', 'no' => 'str:12', 'low' => 'num', 'off' => 'bool', 'holder' => 'str:120', 'mno' => 'str:40',
-        'load' => 'num', 'solar' => 'date', 'from' => 'month', 'why' => 'str:120', 'note' => 'str:500', 'alert' => 'str:200'],
+        'load' => 'num', 'solar' => 'date', 'from' => 'month', 'why' => 'str:120', 'note' => 'str:500', 'alert' => 'str:200',
+        'prio' => 'int'], // 1 is shown first, 0 means no priority
     'mlog' => ['meter' => 'str:40', 'at' => 'big', 'kind' => ['check', 'recharge'], 'amount' => 'num', 'txn' => 'str:40'],
     'mbills' => ['meter' => 'str:40', 'month' => 'month', 'units' => 'num', 'cost' => 'num', 'days' => 'int', 'recharge' => 'num',
         'exported' => 'num', 'banked' => 'num'],
@@ -73,6 +74,12 @@ function install(): void
     $db->exec("CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, login VARCHAR(120) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL)$end");
     $db->exec("CREATE TABLE IF NOT EXISTS sessions (token CHAR(64) NOT NULL PRIMARY KEY, user_id INT UNSIGNED NOT NULL, csrf CHAR(64) NOT NULL, expires INT UNSIGNED NOT NULL)$end");
     $db->exec("CREATE TABLE IF NOT EXISTS login_attempts (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, ip VARCHAR(45) NOT NULL, at INT UNSIGNED NOT NULL, KEY (at))$end");
+    if ((int)get_setting('schema') === 1) {
+        // Version 2 added the priority order: give the meters already saved their first order.
+        foreach (['PCB', 'MAIN', 'GROUND', '1ST', 'OFFICE', 'RETAIL SHOP', 'DUKAN GODOWN'] as $i => $name) {
+            q('UPDATE meters SET prio = ? WHERE name = ? AND prio = 0', [$i + 1, $name]);
+        }
+    }
     set_setting('schema', (string)SCHEMA_VERSION);
 }
 

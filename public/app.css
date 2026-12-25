@@ -74,6 +74,8 @@ footer{border-top:1px solid var(--line);padding-block:14px;display:flex;gap:4px 
 @media(max-width:400px){#ws{font-size:14px}.set{font-size:14px}}@media(max-width:340px){header .w{padding-inline:10px;column-gap:8px}#ws{font-size:13px}#ws a{padding-inline:6px}}
 @media(prefers-reduced-motion:reduce){.seg i,#ws a{transition:none}}
 
+.pr{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;font-size:13px;font-weight:800;background:var(--red);color:var(--onred);font-variant-numeric:tabular-nums}
+
 /* server pages */
 header a{color:inherit}.set{margin-left:auto;padding:12px 0;font-weight:600}
 .narrow{max-width:640px;padding-bottom:60px}.narrow h1{padding-block:32px 16px}.narrow section{margin-top:28px;padding-bottom:0}.narrow p{margin-bottom:14px}
