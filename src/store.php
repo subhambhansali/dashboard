@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+class BadInput extends RuntimeException {}
+
+function db(): PDO
+{
+    static $db = null;
+    if ($db === null) {
+        try {
+            $db = new PDO(
+                'mysql:host=' . config('db_host', 'localhost') . ';dbname=' . config('db_name') . ';charset=utf8mb4',
+                (string)config('db_user'),
+                (string)config('db_pass'),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+            );
+        } catch (PDOException $e) {
+            error_log('Dashboard database: ' . $e->getMessage());
+            stop(503, 'Cannot reach the database', 'Check the database name, user and password in config.php. The exact reason is in the server error log.');
+        }
+    }
+    return $db;
+}
+
+function q(string $sql, array $args = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st;
+}
+
+function get_setting(string $name): ?string
+{
+    $v = q('SELECT value FROM settings WHERE name = ?', [$name])->fetchColumn();
+    return $v === false ? null : (string)$v;
+}
+
+function set_setting(string $name, string $value): void
+{
+    q('INSERT INTO settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)', [$name, $value]);
+}
+
+/** Check and convert one value coming from the browser. */
+function clean(string|array $type, mixed $v, string $where): mixed
+{
+    if (is_array($v)) {
+        throw new BadInput("$where is not valid");
+    }
+    if (is_array($type)) {
+        return in_array($v, $type, true) ? $v : throw new BadInput("$where is not valid");
+    }
+    [$name, $size] = explode(':', $type . ':');
+    $text = trim((string)($v ?? ''));
+    switch ($name) {
+        case 'str':
+            return mb_check_encoding($text, 'UTF-8') && mb_strlen($text) <= (int)$size ? $text : throw new BadInput("$where is too long");
+        case 'bool':
+            return $v ? 1 : 0;
+        case 'date':
+            if ($text === '') {
+                return null;
+            }
+            $ok = preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $text, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+            return $ok ? $text : throw new BadInput("$where is not a date");
+        case 'month':
+            return $text === '' || preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $text) ? $text : throw new BadInput("$where is not a month");
+    }
+    if ($text === '') {
+        return 0;
+    }
+    if (!is_numeric($text) || abs((float)$text) > ($name === 'big' ? 9e15 : ($name === 'int' ? 2e9 : 1e11))) {
+        throw new BadInput("$where is not a valid number");
+    }
+    return $name === 'num' ? number_format((float)$text, 2, '.', '') : (int)$text;
+}
+
+/** One saved row, with the types the browser expects. */
+function out(string $table, array $row): array
+{
+    $r = ['id' => $row['id']];
+    foreach (TABLES[$table] as $c => $type) {
+        $v = $row[$c];
+        $r[$c] = match (true) {
+            $type === 'num' => (float)$v,
+            $type === 'int', $type === 'big' => (int)$v,
+            $type === 'bool' => (bool)$v,
+            default => (string)$v,
+        };
+    }
+    return $r;
+}
+
+function load_state(): array
+{
+    $state = [];
+    foreach (TABLES as $table => $_) {
+        $state[$table] = array_map(fn($r) => out($table, $r), q("SELECT * FROM `$table` ORDER BY seq")->fetchAll());
+    }
+    foreach (SETTINGS as $name => $default) {
+        $state[$name] = (float)(get_setting($name) ?? $default);
+    }
+    return $state;
+}
+
+function put_row(string $table, array $row): void
+{
+    $columns = TABLES[$table];
+    $values = ['id' => clean_id($row['id'] ?? null)];
+    foreach ($columns as $c => $type) {
+        $values[$c] = clean($type, $row[$c] ?? null, "$table: $c");
+    }
+    $names = '`' . implode('`, `', array_keys($values)) . '`';
+    $marks = implode(', ', array_fill(0, count($values), '?'));
+    $update = implode(', ', array_map(fn($c) => "`$c` = VALUES(`$c`)", array_keys($columns)));
+    q("INSERT INTO `$table` ($names) VALUES ($marks) ON DUPLICATE KEY UPDATE $update", array_values($values));
+}
+
+function clean_id(mixed $id): string
+{
+    return is_string($id) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $id) ? $id : throw new BadInput('A record has no valid id');
+}
+
+/**
+ * Save a set of changes together: either all of them are saved, or none.
+ * Each is ['put', table, row], ['del', table, id] or ['set', name, number].
+ */
+function apply_changes(array $changes): void
+{
+    db()->beginTransaction();
+    try {
+        foreach ($changes as $change) {
+            [$op, $target, $value] = is_array($change) && array_is_list($change) && count($change) === 3 ? $change : ['', '', null];
+            if ($op === 'set' && is_string($target) && isset(SETTINGS[$target])) {
+                set_setting($target, (string)clean('num', $value, $target));
+            } elseif ($op === 'put' && is_string($target) && isset(TABLES[$target]) && is_array($value)) {
+                put_row($target, $value);
+            } elseif ($op === 'del' && is_string($target) && isset(TABLES[$target])) {
+                q("DELETE FROM `$target` WHERE id = ?", [clean_id($value)]);
+            } else {
+                throw new BadInput('The change was not understood');
+            }
+        }
+        db()->commit();
+    } catch (Throwable $e) {
+        db()->rollBack();
+        throw $e;
+    }
+}
+
+/** Turn a backup or data file into changes that add to, or update, what is saved. */
+function changes_from_file(string $json): array
+{
+    $data = json_decode($json, true);
+    if (!is_array($data) || ($data['format'] ?? '') !== 'dashboard-1' || !is_array($data['data'] ?? null)) {
+        throw new BadInput('This is not a dashboard data file');
+    }
+    $changes = [];
+    foreach ($data['data'] as $key => $value) {
+        if (isset(SETTINGS[$key])) {
+            $changes[] = ['set', $key, $value];
+        } elseif (isset(TABLES[$key]) && is_array($value)) {
+            foreach ($value as $row) {
+                $changes[] = ['put', $key, $row];
+            }
+        } else {
+            throw new BadInput('The file has a part this version does not know');
+        }
+    }
+    return $changes;
+}

@@ -1,0 +1,15 @@
+<?php
+require __DIR__ . '/../src/bootstrap.php';
+$session = require_session();
+page_top('Dashboard', 'app');
+$json = json_encode(load_state(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+?>
+<header><div class="w"><div class="ws" id="ws"></div><a class="set" href="settings.php">Settings</a></div></header>
+<nav aria-label="Sections"><div class="w" id="nav"></div></nav>
+<div id="offline" role="alert" hidden><div class="w"><span id="offmsg"></span> <button data-act="retry">Try again</button></div></div>
+<main class="w" id="main"></main>
+<dialog id="dlg" aria-labelledby="dh"><form id="frm" novalidate></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="application/json" id="state" data-csrf="<?= h($session['csrf']) ?>"><?= $json ?></script>
+<script src="<?= h(asset('app.js')) ?>"></script>
+</body></html>

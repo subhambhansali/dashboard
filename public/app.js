@@ -1,0 +1,268 @@
+'use strict';
+{
+
+const $=i=>document.getElementById(i);
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const rs=n=>(n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const dt=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>iso(new Date());
+const plus=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const days=(a,b)=>Math.round((dt(b)-dt(a))/864e5);
+const addM=(s,n,day)=>{const d=dt(s),t=new Date(d.getFullYear(),d.getMonth()+n,1);t.setDate(Math.min(day||d.getDate(),new Date(t.getFullYear(),t.getMonth()+1,0).getDate()));return iso(t)};
+const nice=s=>dt(s).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:s.slice(0,4)===today().slice(0,4)?undefined:'numeric'});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const r2=n=>Math.round(n*100)/100;
+
+const CATS={personal:['Groceries','Fuel','Food','Household','Medical','Shopping','Travel','Bills','Other'],business:['Freight','Packing','Labour','Office','Fuel','Travel','Bills','Other']};
+const BTYPE=['Electricity','Mobile','Insurance','Loan','GMC','Gas booking','Transport','Other'];
+const EVERY=[['m1','Every month'],['m2','Every 2 months'],['m3','Every 3 months'],['m6','Every 6 months'],['m12','Every year'],['d30','Every 30 days'],['d45','Every 45 days'],['0','One time']];
+const REM=[['0','On the due date'],['1','1 day before'],['3','3 days before'],['7','7 days before'],['15','15 days before'],['30','30 days before']];
+const ST=['Pending','Received','Sent to party','Delivered'];
+const LISTS={personal:['General','Family'],business:['General','Bilty','Dubai']};
+const VIEWS={personal:[['today','Today'],['bills','Bills'],['money','Money'],['power','Electricity'],['todo','To do']],business:[['today','Today'],['bilty','Bilty'],['power','Electricity'],['bills','Bills'],['money','Money'],['todo','To do']]};
+
+/* ---- saving: the page changes S, then sync() sends whatever differs from the last saved copy ---- */
+const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills'],SETTINGS=['lowBal','lowDays','cover'];
+const csrf=$('state').dataset.csrf;
+let S=JSON.parse($('state').textContent),saved=copy(S),sending=false;
+function copy(s){const m={};for(const t of TABLES)m[t]=new Map(s[t].map(r=>[r.id,JSON.stringify(r)]));for(const k of SETTINGS)m[k]=s[k];return m}
+function changes(){const out=[],now=copy(S);
+ for(const t of TABLES){for(const r of S[t])if(saved[t].get(r.id)!==now[t].get(r.id))out.push(['put',t,r]);for(const id of saved[t].keys())if(!now[t].has(id))out.push(['del',t,id])}
+ for(const k of SETTINGS)if(saved[k]!==S[k])out.push(['set',k,S[k]]);
+ return{out,now}}
+function offline(msg){$('offmsg').textContent=msg||'';$('offline').hidden=!msg}
+async function sync(){
+ if(sending)return;const{out,now}=changes();if(!out.length)return offline('');
+ sending=true;let again=true;
+ try{const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json','X-Csrf':csrf},body:JSON.stringify(out)});
+  if(r.ok){saved=now;offline('')}
+  else if(r.status===401){again=false;offline('You are signed out, so your last change is not saved. Sign in again in another tab, then reload this page.')}
+  else if(r.status===422){again=false;const m=(await r.json()).error;await refresh(true);toast('Not saved: '+m)}
+  else throw 0}
+ catch{again=false;offline('Your last change is not saved yet. Check your connection.')}
+ sending=false;if(again)sync()}
+async function refresh(force){
+ if(!force&&(sending||open||$('dlg').open||changes().out.length))return;
+ const r=await fetch('api.php');if(r.status===401)return location.href='login.php';if(!r.ok)return;
+ const s=await r.json();if(!force&&(sending||open||changes().out.length))return;
+ S=s;saved=copy(s);undo=null;render()}
+addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
+addEventListener('online',()=>sync());
+
+let ws='personal',view='today',ui={month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',mv:'mine',draft:{}},undo=null,open=null,tm;
+const mine=k=>S[k].filter(x=>x.ws===ws);
+const acc=id=>S.accounts.find(a=>a.id===id);
+const wsOf=t=>acc(t.account)?.ws;
+const bal=id=>r2(S.txns.reduce((n,t)=>n+(t.account===id?(t.kind==='expense'||t.kind==='transfer'?-t.amount:t.amount):0)+(t.kind==='transfer'&&t.to===id?t.amount:0),acc(id).opening));
+function commit(msg,fn){undo=JSON.stringify(S);fn();sync();render();toast(msg,true)}
+function toast(m,u){$('toast').innerHTML=`<span>${e(m)}</span>${u?'<button class="t" data-act="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,7000)}
+const opts=(a,v)=>a.map(o=>{const[k,l]=Array.isArray(o)?o:[o,o];return`<option value="${e(k)}"${String(v)===String(k)?' selected':''}>${e(l)}</option>`}).join('');
+const cnt=d=>{const n=days(today(),d);return`<div class="n">${Math.abs(n)}<span>${n<0?(n===-1?'day late':'days late'):n===0?'due today':n===1?'day':'days'}</span></div>`};
+const late=d=>d&&d<today()?' late':'';
+const every=k=>EVERY.find(x=>x[0]===k)?.[1]||'';
+const btn=(act,id,label,c='')=>`<button class="${c}" data-act="${act}" data-id="${e(id)}">${e(label)}</button>`;
+const ed=(type,id,label)=>`<button class="edit" data-act="edit" data-type="${type}" data-id="${e(id)}">${e(label)}</button>`;
+const none=t=>`<p class="empty">${t}</p>`;
+
+/* ---- calculations ---- */
+/* bills for a meter, oldest first: [month, units, cost, days, recharge, exported, banked] */
+const billsOf=m=>S.mbills.filter(b=>b.meter===m.id).sort((a,b)=>a.month<b.month?-1:1).map(b=>[b.month,b.units,b.cost,b.days,b.recharge,b.exported,b.banked]);
+const recent=m=>billsOf(m).filter(x=>x[3]>0).filter(x=>x[0]>=(m.from||'')).slice(-12);
+/* cost per day for a date, from the latest bill for that calendar month */
+function season(m){const B=recent(m);if(!B.length)return null;const avg=B.reduce((n,x)=>n+x[2],0)/B.reduce((n,x)=>n+x[3],0),by={};for(const x of B)by[+x[0].slice(5)]=x[2]/x[3];return d=>by[d.getMonth()+1]??avg}
+const MARGIN=1.1;
+function peak(m){const B=recent(m);let p=null;if(B.length===1){const c=B[0][2]/B[0][3]*61;return{one:1,c,a:B[0][0],want:Math.ceil(c*MARGIN/100)*100}}for(let i=1;i<B.length;i++){const c=B[i-1][2]+B[i][2];if(!p||c>p.c)p={c,a:B[i-1][0],b:B[i][0]}}return p&&{...p,want:Math.ceil(p.c*MARGIN/100)*100}}
+const APDCL='https://www.apdcl.org/website/SmartPrepaidBalance';
+const logs=id=>S.mlog.filter(x=>x.meter===id).sort((a,b)=>a.at-b.at);
+function meter(m){
+ const L=logs(m.id);let bal=null,last=null,add=0,used=0,d=0,rose=false;const iv=[];
+ for(const x of L){if(x.kind==='recharge'){add+=x.amount;if(bal!==null)bal+=x.amount;continue}
+  if(last){const u=last.amount+add-x.amount;rose=u<-0.01;if(!rose)iv.push([u,(x.at-last.at)/864e5])}
+  last=x;bal=x.amount;add=0}
+ for(const[u,n]of iv.slice(-6)){used+=u;d+=n}
+ let rate=d>=.5?used/d:0;const age=last?(Date.now()-last.at)/864e5:null,se=season(m);
+ let now=bal===null?null:bal-rate*age,left=rate>0&&now!==null?Math.max(0,Math.floor(now/rate)):null,want=rate>0?Math.max(0,Math.ceil((rate*S.cover-now)/100)*100):0;
+ if(se){const day=n=>{const x=new Date();x.setDate(x.getDate()+n);return se(x)},f=d>=7&&rate>0?rate/day(0):1,cost=(a,b)=>{let c=0;for(let n=a;n<b;n++)c+=day(n)*f;return c};
+  rate=day(0)*f;if(bal!==null){now=bal-cost(-Math.round(age),0);left=0;let c=now;while(left<400&&(c-=day(left)*f)>=0)left++}
+  want=Math.max(0,Math.ceil((cost(0,S.cover)*MARGIN-(age>30?Math.max(0,now):now||0))/100)*100)}
+ const low=m.low||S.lowBal;
+ const st=bal===null?'none':now<=low||(left!==null&&left<=S.lowDays)?'now':age>3?'old':'ok';
+ return{m,bal:bal===null?null:r2(bal),rate,age,left,low,st,rose,last,want,est:now!==null&&age>=1&&rate>0?Math.round(now):null}}
+const MST={now:'Recharge now',none:'Not checked',old:'Check again',ok:'Enough'};
+const ago=t=>{const n=days(iso(new Date(t)),today());return n<=0?'today':n===1?'yesterday':n+' days ago'};
+function nextDue(b){return b.every==='0'?b.due:b.every[0]==='m'?addM(b.due,+b.every.slice(1),b.day):plus(b.due,+b.every.slice(1))}
+function emis(b){const r=b.rate/1200,P=b.outstanding,E=b.amount;if(!P||!E)return 0;if(!r)return Math.ceil(P/E);const x=1-r*P/E;return x<=0?null:Math.ceil(-Math.log(x)/Math.log(1+r)-1e-9)}
+function pay(b,amount,account,date){
+ const interest=b.type==='Loan'?r2(b.outstanding*b.rate/1200):0,principal=b.type==='Loan'?Math.min(b.outstanding,Math.max(0,r2(amount-interest))):0;
+ const prev=b.due;b.outstanding=r2(b.outstanding-principal);
+ if(b.every==='0'||(principal&&!b.outstanding))b.done=true;else b.due=nextDue(b);
+ S.txns.push({id:uid(),date,kind:'expense',amount,category:'Bills',account,to:'',note:b.name,bill:b.id,prev,next:b.due,principal})}
+function dropTxn(id){S.mlog=S.mlog.filter(x=>x.txn!==id);const t=S.txns.find(x=>x.id===id),b=t.bill&&S.bills.find(x=>x.id===t.bill);
+ if(b){b.outstanding=r2(b.outstanding+(t.principal||0));if(b.due===t.next){b.due=t.prev;b.done=false}}
+ S.txns=S.txns.filter(x=>x.id!==id)}
+function quick(t){
+ const m=t.match(/\d[\d,]*(\.\d+)?/);if(!m)return null;const amount=+m[0].replace(/,/g,'');if(!(amount>0))return null;
+ let rest=t.replace(m[0],' ').replace(/₹|\brs\.?(?=\s|$)/ig,' '),date=today();
+ if(/\byesterday\b/i.test(rest)){date=plus(date,-1);rest=rest.replace(/\byesterday\b/i,' ')}
+ const A=mine('accounts');let a=null;
+ for(const x of A){const w=[...x.name.toLowerCase().split(/\W+/),x.type.toLowerCase()].filter(k=>k.length>2&&!['account','hand','office'].includes(k)).find(k=>new RegExp('\\b'+k+'\\b','i').test(rest));if(w){a=x;rest=rest.replace(new RegExp('\\b'+w+'\\b','i'),' ');break}}
+ a=a||A.find(x=>x.type==='Cash')||A[0];if(!a)return null;
+ const K={Fuel:/petrol|diesel|fuel|cng/i,Groceries:/grocer|milk|vegetable|kirana|fruit/i,Food:/lunch|dinner|tea|coffee|food|snack|breakfast/i,Medical:/medic|doctor|chemist/i,Travel:/taxi|cab|auto|train|flight|hotel|toll/i,Shopping:/cloth|shoe|shopping/i,Household:/plumb|electrician|repair|maid/i,Freight:/freight|tempo|transport/i,Packing:/carton|tape|pack/i,Labour:/labou?r|loading/i,Office:/station|print|courier|office/i};
+ return{amount,date,account:a.id,category:CATS[ws].find(c=>K[c]?.test(t))||'Other',note:rest.replace(/\s+/g,' ').trim()}}
+
+/* ---- screens ---- */
+const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed('bill',b.id,b.name)}<br><small>${nice(b.due)}, ${every(b.every).toLowerCase()}${b.type==='Loan'&&b.outstanding?`. ${rs(b.outstanding)} left${emis(b)?`, about ${emis(b)} EMIs`:''}`:''}</small></div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
+const todoRow=t=>`<div class="row${t.done?' done':late(t.due)}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}<br><small>${e(t.list)}</small></div><div class="end"><small>${t.due?(t.due===today()?'Today':nice(t.due)):''}</small></div></div>`;
+const biltyRow=b=>{const i=ST.indexOf(b.status);return`<div class="row pl"><div>${ed('bilty',b.id,`${b.party}, ${b.from} to ${b.to}`)}<br><small>${e(b.lr||'LR number awaited')} · ${e(b.transporter)} · ${e(b.invoice)} · ${e(b.packages)} pkgs · ${nice(b.date)}<br>Freight ${rs(b.freight)}, ${e(b.terms.toLowerCase())}</small></div><div class="end"><span class="tag${i?'':' r'}">${e(b.status)}</span>${i<3?btn('step',b.id,'Mark '+ST[i+1].toLowerCase()):''}</div></div>`};
+const txRow=t=>{const inn=t.kind==='income'||(t.kind==='adjust'&&t.amount>0),tr=t.kind==='transfer';return`<div class="row pl"><div>${ed('txn',t.id,t.note||t.category||'Entry')}<br><small>${nice(t.date)} · ${tr?`${e(acc(t.account).name)} to ${e(acc(t.to)?.name)}`:`${e(t.kind==='adjust'?'Balance correction':t.kind==='income'?'Money in':t.category)} · ${e(acc(t.account).name)}`}</small></div><div class="end">${tr?'':inn?'+':'−'}${rs(Math.abs(t.amount))}</div></div>`};
+const spend=m=>S.txns.filter(t=>t.kind==='expense'&&wsOf(t)===ws&&t.date.startsWith(m));
+const sum=a=>r2(a.reduce((n,t)=>n+t.amount,0));
+const accRow=a=>`<div class="row pl"><div>${ed('account',a.id,a.name)}<br><small>${e(a.type)}</small></div><div class="end">${rs(bal(a.id))}${view==='money'?btn('fix',a.id,'Correct'):''}</div></div>`;
+
+const V={
+today(){
+ const T=today(),bills=mine('bills').filter(b=>!b.done&&days(T,b.due)<=30).map(b=>({d:b.due,h:billRow(b)}));
+ const items=bills.concat(mine('todos').filter(t=>!t.done&&t.due&&days(T,t.due)<=30).map(t=>({d:t.due,h:`<div class="row${late(t.due)}">${cnt(t.due)}<div>${ed('todo',t.id,t.text)}<br><small>To do, ${e(t.list)}</small></div><div class="end">${btn('tick',t.id,'Done')}</div></div>`})));
+ {const Q=mine('meters').filter(m=>!m.off).map(meter),c=Q.filter(x=>x.st==='none'||x.st==='old').length;
+  Q.filter(x=>x.st==='now').forEach(x=>items.push({d:T,h:`<div class="row late"><div class="n">${x.left??'!'}<span>${x.left===null?'low':x.left===1?'day left':'days left'}</span></div><div>${ed('meter',x.m.id,'Recharge '+x.m.name)}<br><small>Electricity ${e(x.m.no)}</small></div><div class="end">${rs(x.est??x.bal)}${btn('recharge',x.m.id,'Recharge')}</div></div>`}));
+  if(c)items.push({d:T,h:`<div class="row"><div class="n">${c}<span>${c===1?'meter':'meters'}</span></div><div><b>Check electricity balance</b><br><small>No balance in the last 3 days</small></div><div class="end">${btn('go','power','Open')}</div></div>`})}
+ items.sort((a,b)=>a.d<b.d?-1:1);
+ const A=mine('accounts'),pend=mine('bilties').filter(b=>b.status==='Pending').length,ring=mine('bills').filter(b=>!b.done&&days(T,b.due)<=+b.remind);
+ return`<div class="top"><div><h1>${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</h1><p class="m" style="margin-top:8px">${ring.length?`Reminders today: ${ring.map(b=>e(b.name)).join(', ')}`:'No bill reminders today'}</p></div></div>
+ <div class="two"><section><div class="sh"><h2>Next 30 days</h2>${btn('add','bill','Add bill')}</div>${items.map(x=>x.h).join('')||none('Nothing due. Add a bill or a dated to-do and it appears here.')}</section>
+ <div><section><h2>Add an expense</h2><p class="m" style="margin:4px 0 8px">Type it the way you say it</p><form class="quick" id="qf"><input id="qi" aria-label="Quick expense" autocomplete="off" placeholder="${ws==='personal'?'450 petrol cash':'2800 tempo cash'}" value="${e(ui.quick)}"><button class="go">Add</button></form><p class="m" id="qp" style="margin-top:8px;min-height:1.5em"></p></section>
+ <section><h2>Cash and bank</h2><div class="big">${rs(r2(A.reduce((n,a)=>n+bal(a.id),0)))}</div>${A.map(accRow).join('')}</section>
+ ${ws==='business'?`<section><div class="sh"><h2>Bilties awaited</h2><button data-act="go" data-id="bilty">Open list</button></div><div class="big">${pend}</div></section>`:''}</div></div>`},
+bills(){const B=mine('bills').sort((a,b)=>a.done-b.done||(a.due<b.due?-1:1)),m=today().slice(0,7),D=B.filter(b=>!b.done&&b.due.slice(0,7)<=m);
+ return`<div class="top"><div><h1>Bills and renewals</h1><p class="m" style="margin-top:8px">${rs(sum(D))} still to pay by the end of this month</p></div>${btn('add','bill','Add bill','go')}</div><section>${B.map(billRow).join('')||none('No bills yet. Add one with its due date and how often it repeats.')}</section>`},
+money(){
+ const all=S.txns.filter(t=>(wsOf(t)===ws||(t.to&&acc(t.to)?.ws===ws))),months=[...new Set([today().slice(0,7),ui.month,...all.map(t=>t.date.slice(0,7))])].sort().reverse();
+ const M=spend(ui.month),tot=sum(M),by=CATS[ws].map(c=>[c,sum(M.filter(t=>t.category===c))]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),mx=by[0]?.[1]||1;
+ const L=all.filter(t=>t.date.startsWith(ui.month)&&(!ui.cat||t.category===ui.cat)&&(!ui.q||(t.note+' '+t.category+' '+t.amount).toLowerCase().includes(ui.q.toLowerCase()))).reverse().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+ const mn=m=>dt(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+ return`<div class="top"><h1>Money</h1><div class="btns">${btn('add','txn','Add entry','go')}${btn('add','account','Add account')}</div></div>
+ <div class="two"><section><h2>Spent in ${mn(ui.month)}</h2><div class="big">${rs(tot)}</div>${by.map(([c,v])=>`<div class="bar" title="${e(c)}: ${rs(v)}, ${Math.round(v/tot*100)}% of spending"><span>${e(c)}</span><i style="width:${v/mx*100}%"></i><span>${rs(v)}</span></div>`).join('')}</section>
+ <section><h2>Cash and bank</h2>${mine('accounts').map(accRow).join('')||none('No accounts yet.')}</section></div>
+ <section><h2 style="margin-bottom:12px">Entries</h2><div class="f"><select id="month" aria-label="Month">${opts(months.map(m=>[m,mn(m)]),ui.month)}</select><select id="cat" aria-label="Category">${opts([['','All categories'],...CATS[ws]],ui.cat)}</select><input id="q" type="search" aria-label="Search entries" placeholder="Search" value="${e(ui.q)}"></div>${L.map(txRow).join('')||none('No entries match.')}</section>`},
+power(){
+ const Q=mine('meters').filter(m=>!m.off).map(meter),n=k=>Q.filter(x=>x.st===k).length,O=['now','none','old','ok'];
+ let L=[...Q];if(ui.mv==='urgent')L.sort((a,b)=>O.indexOf(a.st)-O.indexOf(b.st)||(a.left??1e9)-(b.left??1e9));if(ui.mv==='now')L=L.filter(x=>x.st==='now');if(ui.mv==='todo')L=L.filter(x=>!x.last||ago(x.last.at)!=='today');
+ const row=x=>`<div class="mt${x.st==='now'?' late':''}"><div class="who">${ed('meter',x.m.id,x.m.name)}${x.m.holder?`<br><span class="hn">${e(x.m.holder)}</span>`:''}<br><small>${e(x.m.no)}</small> <button class="t" data-act="copy" data-id="${e(x.m.no)}" aria-label="Copy ${e(x.m.no)}">Copy</button>${x.m.mno||x.m.load?`<br><small>${[x.m.mno&&'Meter '+e(x.m.mno),x.m.load&&e(x.m.load)+' kW'].filter(Boolean).join(' · ')}</small>`:''}${x.m.solar?`<br><small>Solar since ${nice(x.m.solar)}${billsOf(x.m).at(-1)?.[6]?`, ${Math.round(billsOf(x.m).at(-1)[6]).toLocaleString('en-IN')} units banked`:''}</small>`:''}${x.m.holder&&x.m.mno&&x.m.load?'':`<br><button class="t" style="padding:0;font-size:14px" data-act="edit" data-type="meter" data-id="${e(x.m.id)}">Add ${[!x.m.holder&&'name',!x.m.mno&&'meter number',!x.m.load&&'load'].filter(Boolean).join(', ')}</button>`}</div>
+ <div class="bl"><b>${x.bal===null?'–':rs(x.bal)}</b><br><small>${x.last?'Checked '+ago(x.last.at):'No balance yet'}${x.est!==null?`<br>About ${rs(x.est)} now`:''}</small></div>
+ <div class="us"><b>${x.rate?rs(Math.round(x.rate))+' a day':'–'}</b><br><small>${x.left!==null?`About ${x.left} ${x.left===1?'day':'days'} left`:x.last?'Needs a later check':''}</small></div>
+ <div class="sg"><span class="tag${x.st==='now'?' r':''}">${MST[x.st]}</span>${x.want?`<br><small>Add ${rs(x.want)} to last ${e(S.cover)} days</small>`:''}${x.m.alert&&x.last?.id?.startsWith('st')?`<br><small>${e(x.m.alert)}</small>`:''}${x.rose?`<br><small>${x.m.solar?'Balance rose. Solar credit, or a recharge to add?':'Balance rose. Add the recharge.'}</small>`:''}</div>
+ <form class="quick nb" data-meter="${e(x.m.id)}"><input id="nb_${e(x.m.id)}" inputmode="decimal" autocomplete="off" placeholder="New balance" aria-label="New balance for ${e(x.m.name)} ${e(x.m.no)}" value="${e(ui.draft[x.m.id])}"><button>Save</button></form>
+ <div class="rc">${btn('recharge',x.m.id,'Recharge',x.st==='now'?'go':'')}${btn('hist',x.m.id,'Bills','t')}</div></div>`;
+ return`<div class="top"><div><h1>Electricity</h1><p style="margin-top:8px">${n('now')} to recharge, ${n('none')+n('old')} to check, ${n('ok')} with enough balance</p>${Q.some(x=>x.want)?`<p class="m">Adding ${rs(Q.reduce((a,x)=>a+x.want,0))} in total would keep these meters going for ${e(S.cover)} days. Update old balances first.</p>`:''}</div>${btn('add','meter','Add meter')}</div>
+ <section><div class="sh" style="flex-wrap:wrap"><h2>Prepaid meters</h2><a class="site" href="${APDCL}" target="_blank" rel="noopener">Open APDCL balance page</a></div>
+ <p class="m" style="margin-bottom:12px;max-width:68ch">Copy a number, look it up on the APDCL page, then type the balance here and press Enter. The next meter is selected for you.</p>
+ <div class="f"><label>Show<select id="mv">${opts([['mine','All, in my order'],['urgent','All, most urgent first'],['now','Only those to recharge'],['todo','Only those not checked today']],ui.mv)}</select></label><label>Recharge when balance is below (₹)<input id="lowBal" type="number" min="0" value="${e(S.lowBal)}"></label><label>Or when days left is at most<input id="lowDays" type="number" min="0" value="${e(S.lowDays)}"></label><label>Recharge should last (days)<input id="cover" type="number" min="1" value="${e(S.cover)}"></label></div>
+ ${L.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
+ `},
+bilty(){
+ const q=ui.bq.toLowerCase(),B=mine('bilties').filter(b=>(ui.bst==='All'||(ui.bst==='Open'?b.status!=='Delivered':b.status===ui.bst))&&(!q||[b.lr,b.party,b.transporter,b.invoice,b.from,b.to].join(' ').toLowerCase().includes(q))).sort((a,b)=>ST.indexOf(a.status)-ST.indexOf(b.status)||(a.date<b.date?-1:1)),n=mine('bilties').filter(b=>b.status==='Pending').length;
+ return`<div class="top"><div><h1>Transporter bilty</h1><p class="m" style="margin-top:8px">${n} awaited from transporters</p></div>${btn('add','bilty','Add bilty','go')}</div><section><div class="f"><select id="bst" aria-label="Status">${opts([['Open','All not delivered'],...ST,['All','Everything']],ui.bst)}</select><input id="bq" type="search" aria-label="Search bilties" placeholder="Party, LR, invoice or city" value="${e(ui.bq)}"></div>${B.map(biltyRow).join('')||none('No bilties match.')}</section>`},
+todo(){
+ const D=mine('todos').filter(t=>ui.list==='All'||t.list===ui.list).sort((a,b)=>a.done-b.done||((a.due||'9')<(b.due||'9')?-1:1));
+ return`<div class="top"><h1>To do</h1>${btn('add','todo','Add to-do','go')}</div><section><div class="f" style="max-width:300px"><select id="list" aria-label="List">${opts([['All','All lists'],...LISTS[ws]],ui.list)}</select></div>${D.map(todoRow).join('')||none('Nothing on this list.')}</section>`}};
+
+function render(){
+ const f=document.activeElement?.id,ss=document.activeElement?.selectionStart;
+ $('ws').innerHTML=['personal','business'].map(w=>`<a href="#${w}-today"${w===ws?' aria-current="true"':''}>${w[0].toUpperCase()+w.slice(1)}</a>`).join('');
+ $('nav').innerHTML=VIEWS[ws].map(([k,l])=>`<a href="#${ws}-${k}"${k===view?' aria-current="page"':''}>${l}</a>`).join('');
+ $('main').innerHTML=V[view]();preview();
+ const el=f&&$('main').contains($(f))&&$(f);if(el){el.focus();try{el.setSelectionRange(ss,ss)}catch{}}}
+function preview(){const i=$('qi');if(!i)return;const x=quick(i.value);$('qp').textContent=!i.value?'':x?`${rs(x.amount)}, ${x.category}, from ${acc(x.account).name}${x.date===today()?'':', yesterday'}`:'Include an amount, for example 450'}
+function route(){const m=location.hash.slice(1).split('-');if(VIEWS[m[0]]){if(m[0]!==ws){ui.cat='';ui.q='';ui.list='All';ui.quick=''}ws=m[0];view=VIEWS[ws].some(v=>v[0]===m[1])?m[1]:'today'}render();scrollTo(0,0)}
+
+/* ---- forms: [field, label, type, options, required] ---- */
+const accs=all=>S.accounts.filter(a=>all||a.ws===ws).map(a=>[a.id,a.name+(all?`, ${a.ws}`:'')]);
+const F={
+bill:{t:'bill',k:'bills',f:()=>[['name','Name','text',0,1],['type','Type','select',BTYPE],['amount','Amount (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Consumer, policy or loan number','text'],['outstanding','Loan balance left (₹)','number'],['rate','Loan interest, % a year','number']],d:()=>({type:'Other',due:today(),every:'m1',remind:3,outstanding:0,rate:0,done:false})},
+txn:{t:'entry',k:'txns',f:()=>[['kind','Kind','select',[['expense','Expense'],['income','Money in'],['transfer','Transfer between accounts']]],['amount','Amount (₹)','number',0,1],['account','Account','select',accs(1)],['to','Transfer to','select',accs(1)],['category','Category','select',CATS[ws]],['date','Date','date',0,1],['note','Note','text']],d:()=>({kind:'expense',account:mine('accounts')[0]?.id,to:mine('accounts')[1]?.id,date:today(),category:CATS[ws][0]})},
+account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number']],d:()=>({type:'Bank',opening:0})},
+todo:{t:'to-do',k:'todos',f:()=>[['text','What needs doing','text',0,1],['due','Due date, optional','date'],['list','List','select',LISTS[ws]]],d:()=>({list:LISTS[ws].includes(ui.list)?ui.list:'General',done:false})},
+bilty:{t:'bilty',k:'bilties',f:()=>[['party','Party','text',0,1],['transporter','Transporter','text',0,1],['lr','LR number','text'],['date','Dispatch date','date',0,1],['from','From','text'],['to','To','text'],['invoice','Invoice','text'],['packages','Packages','number'],['freight','Freight (₹)','number'],['terms','Freight terms','select',['To pay','Paid']],['status','Status','select',ST]],d:()=>({date:today(),packages:1,freight:0,terms:'To pay',status:'Pending'})},
+meter:{t:'meter',k:'meters',f:()=>[['name','Nickname','text',0,1],['holder','Name on the connection','text'],['no','Consumer number','text',0,1],['mno','Meter number','text'],['load','Contracted load (kW)','number'],['solar','Solar installed on, optional','date'],['ws','Belongs to','select',[['personal','Personal'],['business','Business']]],['low','Own alert level (₹), 0 uses the shared one','number']],d:()=>({low:0,load:0,holder:'',mno:'',solar:'',off:false,from:'',why:'',note:'',alert:'',ws})},
+recharge:{f:()=>[['amount','Amount (₹)','number',0,1],['account','Paid from','select',accs(1)],['date','Date','date',0,1],['inc','Is it in the balance shown?','select',[['no','No, add it'],['yes','Yes, already included']]]]},
+mbill:{f:()=>[['month','Bill month','month',0,1],['cost','Bill amount (₹)','number',0,1],['units','Units used','number'],['days','Number of days','number',0,1],['recharge','Recharged that month (₹)','number'],['close','Final balance on the statement (₹)','number'],['exported','Solar units sent to grid','number'],['banked','Solar units left over','number']]},
+pay:{f:()=>[['amount','Amount paid (₹)','number',0,1],['account','Paid from','select',accs(1)],['date','Date paid','date',0,1]]},
+fix:{f:()=>[['amount','Actual balance now (₹)','number',0,1]]}};
+const monthDays=k=>new Date(+k.slice(0,4),+k.slice(5),0).getDate();
+function form(type,id,vals){
+ const c=F[type],rec=id&&c.k?S[c.k].find(x=>x.id===id):null;if(id&&c.k&&!rec)return;
+ const lock=type==='txn'&&rec&&(rec.bill||rec.meter||rec.kind==='adjust');
+ const b=type==='pay'&&S.bills.find(x=>x.id===id),a=type==='fix'&&acc(id);
+ const mr=type==='recharge'&&meter(S.meters.find(x=>x.id===id));
+ const lm=addM(today().slice(0,8)+'01',-1).slice(0,7);
+ const v=vals||rec||(type==='mbill'?{month:lm,days:monthDays(lm)}:mr?{amount:mr.want||'',account:mine('accounts')[0]?.id,date:today(),inc:mr.rose?'yes':'no'}:b?{amount:b.amount,account:mine('accounts')[0]?.id,date:today()}:a?{amount:bal(id)}:c.d());
+ open={type,id};
+ const bm=type==='mbill'&&S.meters.find(x=>x.id===id);
+ const h=bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
+ $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. Removing it also takes it off the meter balance.':rec.bill?'This is a bill payment. Removing it marks that bill unpaid again.':'This is a balance correction. Removing it restores the earlier balance.'}</p>`:c.f().map(([k,l,t,o])=>`<label id="l_${k}">${l}${t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join(''))+
+ (b&&b.type==='Loan'&&b.outstanding?'<p class="m">The loan balance falls by the amount paid less one month of interest. This is an estimate, so check it with your lender’s statement.</p>':'')+
+ (mr?'<p class="m">This records a recharge you have already made. It does not pay APDCL.</p>':'')+
+ (type==='meter'&&id&&logs(id).length?`<div class="full"><b>History</b>${logs(id).reverse().slice(0,8).map(x=>`<div class="row pl"><span>${nice(iso(new Date(x.at)))}, ${x.kind==='check'?'balance':'recharge'}</span><span class="end">${rs(x.amount)}<button type="button" class="t" data-act="dellog" data-id="${e(x.id)}">Remove</button></span></div>`).join('')}</div>`:'')+
+ `<p class="err" id="fe" role="alert"></p><div class="btns full">${lock?'':`<button class="go">${b?'Mark paid':mr?'Record recharge':'Save'}</button>`}<button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">${lock?'Remove entry':'Delete'}</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
+ shape();if(!$('dlg').open)$('dlg').showModal()}
+function hist(id){const m=S.meters.find(x=>x.id===id),B=billsOf(m),p=peak(m),mx=Math.max(...B.map(x=>x[2])),mn=k=>dt(k+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'});open=null;
+ $('frm').innerHTML=`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${e(m.name)} bills</h2><p>${!p?'No bills yet. Add one from the monthly statement.':p.one?`About ${rs(p.want)} for two months. This is a first estimate from one bill, ${mn(p.a)}, plus 10%. Summer use may be higher.`:`${rs(p.want)} covers any two months, based on ${recent(m).length} bills${m.from?` since ${mn(m.from)}, ${e(m.why)}`:''}. The dearest two in a row were ${mn(p.a)} and ${mn(p.b)}, at ${rs(Math.round(p.c))}. The suggestion adds 10% for safety.`}</p>${m.note?`<p>${e(m.note)}</p>`:''}<div class="full">${[...B].reverse().map(x=>`<div class="bar"><span>${mn(x[0])}<br><small>${x[1]} units${x[5]?`<br>${x[5]} sent to grid`:''}</small></span><i style="width:${x[2]/mx*100}%"></i><span>${rs(Math.round(x[2]))}</span></div>`).join('')}</div><div class="btns full"><button type="button" class="go" data-act="mbill" data-id="${e(id)}">Add a month</button><button type="button" data-act="close">Close</button></div>`;
+ $('dlg').showModal()}
+function shape(){if(open.type==='txn'&&$('f_kind')){const k=$('f_kind').value;$('l_to').hidden=k!=='transfer';$('l_category').hidden=k!=='expense';$('l_to').style.display=k==='transfer'?'':'none';$('l_category').style.display=k==='expense'?'':'none'}
+ if(open.type==='bill'){const on=$('f_type').value==='Loan';for(const k of['outstanding','rate'])$('l_'+k).style.display=on?'':'none'}}
+function read(){const o={};for(const[k,,t]of F[open.type].f()){const el=$('f_'+k);if(el)o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
+$('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;
+ const{type,id}=open,c=F[type],noClose=type==='mbill'&&$('f_close').value==='',o=read(),err=m=>$('fe').textContent=m;
+ for(const[k,l,t,,q]of c.f()){if(q&&o[k]==='')return err(l+' is needed.');if(t==='number'){if(o[k]==='')o[k]=0;if(o[k]<0&&!['fix','check'].includes(type)&&k!=='opening'&&k!=='close')return err(l+' cannot be negative.')}}
+ if(['pay','txn','recharge'].includes(type)&&!(o.amount>0))return err('Enter an amount above zero.');
+ if(['pay','txn','recharge'].includes(type)&&!o.account)return err('Add an account first.');
+ if(type==='txn'){if(o.kind==='transfer'&&(!o.to||o.to===o.account))return err('Choose two different accounts.');if(o.kind!=='transfer')o.to='';if(o.kind!=='expense')o.category=''}
+
+ if(type==='mbill'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(!(o.days>=1&&o.days<=100)||o.days%1)return err('Number of days should be a whole number from 1 to 100.')}
+ if(type==='meter'){o.no=o.no.replace(/[\s-]/g,'');if(!/^\d{1,12}$/.test(o.no))return err('The consumer number should have up to 12 digits.');o.no=o.no.padStart(12,'0');if(S.meters.some(x=>x.no===o.no&&x.id!==id))return err('This number is already on the list.')}
+ if(type==='bill'){o.remind=+o.remind;o.day=dt(o.due).getDate();const old=S.bills.find(x=>x.id===id);if(old){if(old.due===o.due)o.day=old.day;else o.done=false}}
+ close();
+ if(type==='recharge'){const x=meter(S.meters.find(m=>m.id===id)),t=uid();let at=o.date===today()?Date.now():dt(o.date).getTime()+432e5;if(x.last)at=o.inc==='yes'?Math.min(at,x.last.at-1):Math.max(at,x.last.at+1);
+  return commit('Recharge recorded',()=>{S.txns.push({id:t,date:o.date,kind:'expense',amount:o.amount,category:'Bills',account:o.account,to:'',note:'Electricity recharge, '+x.m.name,meter:id});S.mlog.push({id:uid(),meter:id,at,kind:'recharge',amount:o.amount,txn:t})})}
+ if(type==='mbill')return commit('Bill saved',()=>{const{close:end,...b}=o,m=S.meters.find(x=>x.id===id),bid='b'+id.slice(0,30)+o.month,date=o.month+'-'+monthDays(o.month),old=S.mbills.find(x=>x.meter===id&&x.month===o.month);
+  if(old)Object.assign(old,b);else S.mbills.push({id:bid,meter:id,...b});m.alert='';
+  if(!noClose){const cid=('st'+m.no+date),row={id:cid,meter:id,at:dt(date).getTime()+86399e3,kind:'check',amount:end,txn:''};S.mlog=S.mlog.filter(x=>x.id!==cid);S.mlog.push(row)}});
+ if(type==='pay')return commit('Marked paid',()=>pay(S.bills.find(b=>b.id===id),o.amount,o.account,o.date));
+ if(type==='fix'){const d=r2(o.amount-bal(id));return d?commit('Balance corrected',()=>S.txns.push({id:uid(),date:today(),kind:'adjust',amount:d,category:'',account:id,to:'',note:'Balance correction'})):toast('Balance already matches')}
+ if(type==='txn'&&!id)ui.month=o.date.slice(0,7);
+ commit('Saved',()=>{if(id)Object.assign(S[c.k].find(x=>x.id===id),o);else S[c.k].push({ws,...c.d(),...o,id:uid()})})});
+function close(){$('dlg').close();open=null}
+$('dlg').addEventListener('close',()=>open=null);
+$('dlg').addEventListener('change',()=>open&&shape());
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const{act,id,type}=b.dataset;
+ if(act==='add')form(id);
+ else if(act==='edit')form(type,id);
+ else if(act==='hist')hist(id);
+ else if(act==='mbill')form('mbill',id);
+ else if(act==='pay'||act==='fix'||act==='recharge')form(act,id);
+ else if(act==='close')close();
+ else if(act==='copy'){const no=()=>toast('Could not copy. The number is '+id);try{navigator.clipboard.writeText(id).then(()=>toast('Copied '+id),no)}catch{no()}}
+ else if(act==='track')commit('Shown again',()=>S.meters.find(x=>x.id===id).off=false);
+ else if(act==='hide'){const m=S.meters.find(x=>x.id===open.id);close();commit(m.name+' hidden',()=>m.off=true)}
+ else if(act==='dellog'){const x=S.mlog.find(x=>x.id===id);close();commit('Removed',()=>{if(x.txn)dropTxn(x.txn);else S.mlog=S.mlog.filter(y=>y.id!==id)})}
+ else if(act==='go')location.hash=ws+'-'+id;
+ else if(act==='del'){const{type,id}=open;
+  if(type==='account'&&S.txns.some(t=>t.account===id||t.to===id))return $('fe').textContent='This account has entries, so it cannot be deleted.';
+  close();commit('Deleted',()=>{if(type==='txn')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
+ else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
+ else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
+ else if(act==='undo'&&undo){S=JSON.parse(undo);undo=null;sync();render();toast('Undone')}
+ else if(act==='retry')sync()});
+document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)return;ev.preventDefault();
+ const raw=$('nb_'+id).value.replace(/[₹,\s]/g,''),v=Number(raw);if(raw===''||!isFinite(v))return toast('Type the balance as a number, for example 878.2');
+ const F=[...document.querySelectorAll('[data-meter]')].map(x=>x.dataset.meter),nx=F[F.indexOf(id)+1];delete ui.draft[id];
+ commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
+document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
+$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(i==='q'||i==='bq'){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list','mv'].includes(i)){ui[i]=v;render()}else if((i==='lowBal'||i==='lowDays'||(i==='cover'&&+v>0))&&v!==''&&+v>=0)commit('Setting saved',()=>S[i]=+v);});
+addEventListener('hashchange',route);
+ui.quick='';route();
+}

@@ -1,0 +1,4 @@
+/config.php
+/private-data/
+*.log
+.DS_Store

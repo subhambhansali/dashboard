@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Every list the app keeps, with its columns. This one array creates the tables,
+ * checks what the browser sends, and converts values on the way out.
+ * To add a column: add it here and raise SCHEMA_VERSION. Existing data is kept.
+ *
+ * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
+ *        month (2026-11, empty allowed), or a list of allowed values.
+ */
+const SCHEMA_VERSION = 1;
+
+const WS = ['personal', 'business'];
+
+const TABLES = [
+    'accounts' => ['ws' => WS, 'name' => 'str:120', 'type' => ['Cash', 'Bank', 'Other'], 'opening' => 'num'],
+    'txns' => ['date' => 'date', 'kind' => ['expense', 'income', 'transfer', 'adjust'], 'amount' => 'num', 'category' => 'str:40',
+        'account' => 'str:40', 'to' => 'str:40', 'note' => 'str:250', 'bill' => 'str:40', 'prev' => 'date', 'next' => 'date',
+        'principal' => 'num', 'meter' => 'str:40'],
+    'bills' => ['ws' => WS, 'name' => 'str:120', 'type' => 'str:40', 'amount' => 'num', 'due' => 'date', 'day' => 'int', 'every' => 'str:5',
+        'remind' => 'int', 'ref' => 'str:120', 'outstanding' => 'num', 'rate' => 'num', 'done' => 'bool'],
+    'todos' => ['ws' => WS, 'list' => 'str:40', 'text' => 'str:500', 'due' => 'date', 'done' => 'bool'],
+    'bilties' => ['ws' => WS, 'lr' => 'str:60', 'date' => 'date', 'transporter' => 'str:120', 'party' => 'str:120', 'from' => 'str:80',
+        'to' => 'str:80', 'invoice' => 'str:60', 'packages' => 'num', 'freight' => 'num', 'terms' => ['To pay', 'Paid'],
+        'status' => ['Pending', 'Received', 'Sent to party', 'Delivered']],
+    'meters' => ['ws' => WS, 'name' => 'str:120', 'no' => 'str:12', 'low' => 'num', 'off' => 'bool', 'holder' => 'str:120', 'mno' => 'str:40',
+        'load' => 'num', 'solar' => 'date', 'from' => 'month', 'why' => 'str:120', 'note' => 'str:500', 'alert' => 'str:200'],
+    'mlog' => ['meter' => 'str:40', 'at' => 'big', 'kind' => ['check', 'recharge'], 'amount' => 'num', 'txn' => 'str:40'],
+    'mbills' => ['meter' => 'str:40', 'month' => 'month', 'units' => 'num', 'cost' => 'num', 'days' => 'int', 'recharge' => 'num',
+        'exported' => 'num', 'banked' => 'num'],
+];
+
+/** Settings the app may change, with their starting values. */
+const SETTINGS = ['lowBal' => 500, 'lowDays' => 5, 'cover' => 60];
+
+function column_sql(string|array $type): string
+{
+    if (is_array($type)) {
+        return 'VARCHAR(20) NOT NULL';
+    }
+    [$name, $size] = explode(':', $type . ':');
+    return match ($name) {
+        'str' => "VARCHAR($size) NOT NULL DEFAULT ''",
+        'num' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+        'int' => 'INT NOT NULL DEFAULT 0',
+        'big' => 'BIGINT NOT NULL DEFAULT 0',
+        'bool' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'date' => 'DATE NULL',
+        'month' => "CHAR(7) NOT NULL DEFAULT ''",
+    };
+}
+
+/** Create missing tables and columns. Safe to run again at any time. */
+function install(): void
+{
+    $db = db();
+    $end = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    foreach (TABLES as $table => $columns) {
+        $sql = '`id` VARCHAR(40) NOT NULL PRIMARY KEY, `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE';
+        foreach ($columns as $c => $type) {
+            $sql .= ", `$c` " . column_sql($type);
+        }
+        $db->exec("CREATE TABLE IF NOT EXISTS `$table` ($sql)$end");
+        $have = $db->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($columns as $c => $type) {
+            if (!in_array($c, $have, true)) {
+                $db->exec("ALTER TABLE `$table` ADD `$c` " . column_sql($type));
+            }
+        }
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS settings (name VARCHAR(40) NOT NULL PRIMARY KEY, value VARCHAR(250) NOT NULL)$end");
+    $db->exec("CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, login VARCHAR(120) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL)$end");
+    $db->exec("CREATE TABLE IF NOT EXISTS sessions (token CHAR(64) NOT NULL PRIMARY KEY, user_id INT UNSIGNED NOT NULL, csrf CHAR(64) NOT NULL, expires INT UNSIGNED NOT NULL)$end");
+    $db->exec("CREATE TABLE IF NOT EXISTS login_attempts (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, ip VARCHAR(45) NOT NULL, at INT UNSIGNED NOT NULL, KEY (at))$end");
+    set_setting('schema', (string)SCHEMA_VERSION);
+}
+
+/** True once setup has created the tables. Also applies updates after a new version is pulled. */
+function installed(): bool
+{
+    try {
+        $version = get_setting('schema');
+    } catch (PDOException $e) {
+        if ($e->getCode() === '42S02') { // table does not exist
+            return false;
+        }
+        throw $e;
+    }
+    if ($version !== null && (int)$version < SCHEMA_VERSION) {
+        install();
+    }
+    return $version !== null;
+}
