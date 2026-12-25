@@ -25,6 +25,13 @@ Plain PHP and MySQL, no build step. Needs PHP 8.1 or newer and MySQL 5.7+ or Mar
 
 Git Version Control > Manage > Pull or Deploy > Update from Remote. Database changes are applied on the next visit.
 
+## If the site must live in public_html
+
+Keep the repository in `dashboard` and press Deploy HEAD Commit (after each Update from Remote).
+It copies the app to `public_html/dashboard`. Set the document root to `public_html/dashboard/public`
+and put `config.php` in `public_html/dashboard`. `.htaccess` then does the blocking, so check that
+`yourdomain.com/dashboard/README.md` says "not found" before you fill in `config.php`.
+
 ## Where things are
 
 | Path | What it does |
