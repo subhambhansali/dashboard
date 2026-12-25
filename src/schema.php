@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const WS = ['personal', 'business'];
 
@@ -74,11 +74,16 @@ function install(): void
     $db->exec("CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, login VARCHAR(120) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL)$end");
     $db->exec("CREATE TABLE IF NOT EXISTS sessions (token CHAR(64) NOT NULL PRIMARY KEY, user_id INT UNSIGNED NOT NULL, csrf CHAR(64) NOT NULL, expires INT UNSIGNED NOT NULL)$end");
     $db->exec("CREATE TABLE IF NOT EXISTS login_attempts (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, ip VARCHAR(45) NOT NULL, at INT UNSIGNED NOT NULL, KEY (at))$end");
-    if ((int)get_setting('schema') === 1) {
-        // Version 2 added the priority order: give the meters already saved their first order.
-        foreach (['PCB', 'MAIN', 'GROUND', '1ST', 'OFFICE', 'RETAIL SHOP', 'DUKAN GODOWN'] as $i => $name) {
-            q('UPDATE meters SET prio = ? WHERE name = ? AND prio = 0', [$i + 1, $name]);
+    $from = (int)get_setting('schema');
+    if ($from > 0 && $from < 3) {
+        // Version 3: the owner's priority order, and two meters they asked to delete.
+        foreach (['PCB', 'MAIN', '4TH', 'GROUND', '1ST', 'OFFICE', 'RETAIL SHOP', 'DUKAN GODOWN', 'JAMBARI SITE'] as $i => $name) {
+            q('UPDATE meters SET prio = ? WHERE name = ?', [$i + 1, $name]);
         }
+        foreach (['mlog', 'mbills'] as $table) {
+            q("DELETE FROM `$table` WHERE meter IN (SELECT id FROM meters WHERE name IN ('AMB', '5TH'))");
+        }
+        q("DELETE FROM meters WHERE name IN ('AMB', '5TH')");
     }
     set_setting('schema', (string)SCHEMA_VERSION);
 }

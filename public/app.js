@@ -56,7 +56,7 @@ addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
 addEventListener('online',()=>sync());
 
-let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',mv:'mine',draft:{}},undo=null,open=null,tm;
+let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',draft:{}},undo=null,open=null,tm;
 const has=w=>ws==='all'||w===ws;
 const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
 const home=()=>ws==='all'?'personal':ws;
@@ -169,8 +169,7 @@ money(){
  <section><h2>Cash and bank</h2>${accList()||none('No accounts yet.')}</section></div>
  <section><h2 style="margin-bottom:12px">Entries</h2><div class="f"><select id="month" aria-label="Month">${opts(months.map(m=>[m,mn(m)]),ui.month)}</select><select id="cat" aria-label="Category">${opts([['','All categories'],...CATS[ws]],ui.cat)}</select><input id="q" type="search" aria-label="Search entries" placeholder="Search" value="${e(ui.q)}"></div>${L.map(txRow).join('')||none('No entries match.')}</section>`},
 power(){
- const Q=mine('meters').filter(m=>!m.off).map(meter),n=k=>Q.filter(x=>x.st===k).length,O=['now','none','old','ok'];
- let L=[...Q];if(ui.mv==='urgent')L.sort((a,b)=>O.indexOf(a.st)-O.indexOf(b.st)||(a.left??1e9)-(b.left??1e9));if(ui.mv==='now')L=L.filter(x=>x.st==='now');if(ui.mv==='todo')L=L.filter(x=>!x.last||ago(x.last.at)!=='today');
+ const Q=mine('meters').filter(m=>!m.off).map(meter),n=k=>Q.filter(x=>x.st===k).length;
  const row=x=>`<div class="mt${x.st==='now'?' late':''}"><div class="who">${x.m.prio?`<span class="pr" title="Priority ${x.m.prio}">${x.m.prio}</span> `:''}${ed('meter',x.m.id,x.m.name)} ${mark(x.m.ws)}${x.m.holder?`<br><span class="hn">${e(x.m.holder)}</span>`:''}<br><small>${e(x.m.no)}</small> <button class="t" data-act="copy" data-id="${e(x.m.no)}" aria-label="Copy ${e(x.m.no)}">Copy</button>${x.m.mno||x.m.load?`<br><small>${[x.m.mno&&'Meter '+e(x.m.mno),x.m.load&&e(x.m.load)+' kW'].filter(Boolean).join(' · ')}</small>`:''}${x.m.solar?`<br><small>Solar since ${nice(x.m.solar)}${billsOf(x.m).at(-1)?.[6]?`, ${Math.round(billsOf(x.m).at(-1)[6]).toLocaleString('en-IN')} units banked`:''}</small>`:''}${x.m.holder&&x.m.mno&&x.m.load?'':`<br><button class="t" style="padding:0;font-size:14px" data-act="edit" data-type="meter" data-id="${e(x.m.id)}">Add ${[!x.m.holder&&'name',!x.m.mno&&'meter number',!x.m.load&&'load'].filter(Boolean).join(', ')}</button>`}</div>
  <div class="bl"><b>${x.bal===null?'–':rs(x.bal)}</b><br><small>${x.last?'Checked '+ago(x.last.at):'No balance yet'}${x.est!==null?`<br>About ${rs(x.est)} now`:''}</small></div>
  <div class="us"><b>${x.rate?rs(Math.round(x.rate))+' a day':'–'}</b><br><small>${x.left!==null?`About ${x.left} ${x.left===1?'day':'days'} left`:x.last?'Needs a later check':''}</small></div>
@@ -180,8 +179,7 @@ power(){
  return`<div class="top"><div><h1>Electricity</h1><p style="margin-top:8px">${n('now')} to recharge, ${n('none')+n('old')} to check, ${n('ok')} with enough balance</p>${Q.some(x=>x.want)?`<p class="m">Adding ${rs(Q.reduce((a,x)=>a+x.want,0))} in total would keep these meters going for ${e(S.cover)} days. Update old balances first.</p>`:''}</div>${btn('add','meter','Add meter')}</div>
  <section><div class="sh" style="flex-wrap:wrap"><h2>Prepaid meters</h2><a class="site" href="${APDCL}" target="_blank" rel="noopener">Open APDCL balance page</a></div>
  <p class="m" style="margin-bottom:12px;max-width:68ch">Copy a number, look it up on the APDCL page, then type the balance here and press Enter. The next meter is selected for you.</p>
- <div class="f"><label>Show<select id="mv">${opts([['mine','All, by priority'],['urgent','All, most urgent first'],['now','Only those to recharge'],['todo','Only those not checked today']],ui.mv)}</select></label><label>Recharge when balance is below (₹)<input id="lowBal" type="number" min="0" value="${e(S.lowBal)}"></label><label>Or when days left is at most<input id="lowDays" type="number" min="0" value="${e(S.lowDays)}"></label><label>Recharge should last (days)<input id="cover" type="number" min="1" value="${e(S.cover)}"></label></div>
- ${L.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
+ ${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
  `},
 bilty(){
  const q=ui.bq.toLowerCase(),B=mine('bilties').filter(b=>(ui.bst==='All'||(ui.bst==='Open'?b.status!=='Delivered':b.status===ui.bst))&&(!q||[b.lr,b.party,b.transporter,b.invoice,b.from,b.to].join(' ').toLowerCase().includes(q))).sort((a,b)=>ST.indexOf(a.status)-ST.indexOf(b.status)||(a.date<b.date?-1:1)),n=mine('bilties').filter(b=>b.status==='Pending').length;
@@ -295,7 +293,7 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
 $('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(i==='q'||i==='bq'){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list','mv'].includes(i)){ui[i]=v;render()}else if((i==='lowBal'||i==='lowDays'||(i==='cover'&&+v>0))&&v!==''&&+v>=0)commit('Setting saved',()=>S[i]=+v);});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list'].includes(i)){ui[i]=v;render()}});
 addEventListener('hashchange',route);
 ui.quick='';route();
 }
