@@ -189,6 +189,8 @@ function changes_from_file(string $json): array
             foreach ($value as $row) {
                 $changes[] = ['put', $key, $row];
             }
+        } elseif (in_array($key, ['lent', 'lentback'], true)) {
+            continue; // from the Loan screen, which was removed
         } else {
             throw new BadInput('The file has a part this version does not know');
         }

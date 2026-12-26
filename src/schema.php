@@ -9,19 +9,20 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const WS = ['personal', 'business'];
 
 const GODOWNS = ['', 'main', 'dubai', 'store'];
 
 const TABLES = [
-    'accounts' => ['ws' => WS, 'name' => 'str:120', 'type' => ['Cash', 'Bank', 'Other'], 'opening' => 'num'],
+    'accounts' => ['ws' => WS, 'name' => 'str:120', 'type' => ['Cash', 'Bank', 'Other'], 'opening' => 'num',
+        'bank' => 'str:80', 'no' => 'str:30', 'branch' => 'str:80', 'ifsc' => 'str:11', 'kind' => 'str:40'], // the holder is the name
     'txns' => ['date' => 'date', 'kind' => ['expense', 'income', 'transfer', 'adjust'], 'amount' => 'num', 'category' => 'str:40',
         'account' => 'str:40', 'to' => 'str:40', 'note' => 'str:250', 'bill' => 'str:40', 'prev' => 'date', 'next' => 'date',
         'principal' => 'num', 'meter' => 'str:40'],
     'bills' => ['ws' => WS, 'name' => 'str:120', 'type' => 'str:40', 'amount' => 'num', 'due' => 'date', 'day' => 'int', 'every' => 'str:5',
-        'remind' => 'int', 'ref' => 'str:120', 'outstanding' => 'num', 'rate' => 'num', 'done' => 'bool', 'note' => 'str:1000'], // type Loan: a loan taken, shown on the Loan screen
+        'remind' => 'int', 'ref' => 'str:120', 'outstanding' => 'num', 'rate' => 'num', 'done' => 'bool', 'note' => 'str:1000'],
     'todos' => ['ws' => WS, 'list' => 'str:40', 'text' => 'str:500', 'due' => 'date', 'done' => 'bool'],
     'bilties' => ['ws' => WS, 'lr' => 'str:60', 'date' => 'date', 'transporter' => 'str:120', 'party' => 'str:120', 'from' => 'str:80',
         'to' => 'str:80', 'invoice' => 'str:60', 'packages' => 'num', 'freight' => 'num', 'terms' => ['To pay', 'Paid'],
@@ -35,9 +36,6 @@ const TABLES = [
     // GST returns. filed is empty until it is filed; filing a repeating one adds the next.
     'returns' => ['name' => 'str:40', 'month' => 'month', 'due' => 'date', 'day' => 'int', 'every' => 'str:5', 'remind' => 'int', 'filed' => 'date',
         'amount' => 'num', 'ref' => 'str:60', 'note' => 'str:1000'],
-    // Money given to others, and what came back. Interest is simple, on what is left of the amount.
-    'lent' => ['ws' => WS, 'name' => 'str:120', 'amount' => 'num', 'date' => 'date', 'rate' => 'num', 'due' => 'date', 'note' => 'str:1000'],
-    'lentback' => ['lent' => 'str:40', 'date' => 'date', 'amount' => 'num'],
     // Stock. A challan has one move per item; stock in hand is always the sum of the moves.
     'items' => ['name' => 'str:120', 'pkts' => 'int', 'kg' => 'num'], // packets and kg in one bag, 0 while not known
     'challans' => ['type' => ['received', 'sent', 'transfer', 'opening', 'count'], 'no' => 'int', 'date' => 'date', 'from' => GODOWNS,
