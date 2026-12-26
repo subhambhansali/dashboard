@@ -22,7 +22,6 @@ const BTYPE=['Electricity','Mobile','Insurance','Loan','GMC','Gas booking','Tran
 const EVERY=[['m1','Every month'],['m2','Every 2 months'],['m3','Every 3 months'],['m6','Every 6 months'],['m12','Every year'],['d30','Every 30 days'],['d45','Every 45 days'],['0','One time']];
 const REM=[['0','On the due date'],['1','1 day before'],['3','3 days before'],['7','7 days before'],['15','15 days before'],['30','30 days before']];
 const ST=['Pending','Received','Sent to party','Delivered'];
-const LISTS={personal:['General','Family'],business:['General','Consignment','Dubai'],all:['General','Family','Consignment','Dubai']};
 const VIEWS={business:[['today','Today'],['consignment','Consignment'],['stock','Stock'],['bills','Bills'],['power','Electricity'],['cash','Cash'],['bank','Bank'],['todo','To do']]};
 VIEWS.personal=VIEWS.business.filter(v=>v[0]!=='consignment'&&v[0]!=='stock');
 const OLD={bilty:'consignment',money:'cash'}; // earlier addresses, so saved links still open
@@ -58,7 +57,7 @@ addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
 addEventListener('online',()=>sync());
 
-let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',sg:'all',sq:'',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
+let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',sg:'all',sq:'',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
 const has=w=>ws==='all'||w===ws;
 const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
 const home=()=>ws==='all'?'personal':ws;
@@ -131,7 +130,7 @@ function quick(t){
 
 /* ---- screens ---- */
 const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed('bill',b.id,b.name)}<br><small>${mark(b.ws)}${nice(b.due)}, ${every(b.every).toLowerCase()}${b.type==='Loan'&&b.outstanding?`. ${rs(b.outstanding)} left${emis(b)?`, about ${emis(b)} EMIs`:''}`:''}</small></div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
-const todoRow=t=>`<div class="row${t.done?' done':''}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}<br><small>${e(t.list)}</small></div></div>`;
+const todoRow=t=>`<div class="row${t.done?' done':''}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}</div></div>`;
 const biltyRow=b=>{const i=ST.indexOf(b.status);return`<div class="row pl"><div>${ed('bilty',b.id,`${b.party}, ${b.from} to ${b.to}`)}<br><small>${e(b.lr||'LR number awaited')} · ${e(b.transporter)} · ${e(b.invoice)} · ${e(b.packages)} pkgs · ${nice(b.date)}<br>Freight ${rs(b.freight)}, ${e(b.terms.toLowerCase())}</small></div><div class="end"><span class="tag${i?'':' r'}">${e(b.status)}</span>${i<3?btn('step',b.id,'Mark '+ST[i+1].toLowerCase()):''}</div></div>`};
 const txRow=(t,here)=>{const inn=t.kind==='income'||(t.kind==='adjust'&&t.amount>0),tr=t.kind==='transfer',from=tr&&here(acc(t.account)),into=tr&&here(acc(t.to));return`<div class="row pl"><div>${ed('txn',t.id,t.note||t.category||(t.kind==='transfer'?'Transfer':t.kind==='income'?'Money in':'Entry'))}<br><small>${mark(wsOf(t))}${nice(t.date)} · ${tr?`${e(acc(t.account).name)} to ${e(acc(t.to)?.name)}`:`${e(t.kind==='adjust'?'Balance correction':t.kind==='income'?'Money in':t.category)} · ${e(acc(t.account).name)}`}</small></div><div class="end">${tr?(from===into?'':into?'+':'−'):inn?'+':'−'}${rs(Math.abs(t.amount))}</div></div>`};
 const spend=m=>S.txns.filter(t=>t.kind==='expense'&&has(wsOf(t))&&t.date.startsWith(m));
@@ -202,8 +201,8 @@ consignment(){
  const q=ui.bq.toLowerCase(),B=mine('bilties').filter(b=>(ui.bst==='All'||(ui.bst==='Open'?b.status!=='Delivered':b.status===ui.bst))&&(!q||[b.lr,b.party,b.transporter,b.invoice,b.from,b.to].join(' ').toLowerCase().includes(q))).sort((a,b)=>ST.indexOf(a.status)-ST.indexOf(b.status)||(a.date<b.date?-1:1)),n=mine('bilties').filter(b=>b.status==='Pending').length;
  return`<div class="top"><div><h1>Consignments</h1><p class="m" style="margin-top:8px">${n} awaited from transporters</p></div>${btn('add','bilty','Add consignment','go')}</div><section><div class="f"><select id="bst" aria-label="Status">${opts([['Open','All not delivered'],...ST,['All','Everything']],ui.bst)}</select><input id="bq" type="search" aria-label="Search consignments" placeholder="Party, LR, invoice or city" value="${e(ui.bq)}"></div>${B.map(biltyRow).join('')||none('No consignments match.')}</section>`},
 todo(){
- const D=mine('todos').filter(t=>ui.list==='All'||t.list===ui.list).sort((a,b)=>a.done-b.done),rows=w=>D.filter(t=>t.ws===w).map(todoRow).join('')||none('Nothing on this list.');
- return`<div class="top"><h1>To do</h1>${btn('add','todo','Add to-do','go')}</div><section><div class="f" style="max-width:300px"><select id="list" aria-label="List">${opts([['All','All lists'],...LISTS[ws]],ui.list)}</select></div>${ws==='all'?`<div class="cols"><div><h2>Business</h2>${rows('business')}</div><div><h2>Personal</h2>${rows('personal')}</div></div>`:rows(ws)}</section>`}};
+ const D=mine('todos').sort((a,b)=>a.done-b.done),rows=w=>D.filter(t=>t.ws===w).map(todoRow).join('')||none('Nothing to do.');
+ return`<div class="top"><h1>To do</h1>${btn('add','todo','Add to-do','go')}</div><section>${ws==='all'?`<div class="cols"><div><h2>Business</h2>${rows('business')}</div><div><h2>Personal</h2>${rows('personal')}</div></div>`:rows(ws)}</section>`}};
 
 function render(){
  const f=document.activeElement?.id,ss=document.activeElement?.selectionStart;
@@ -216,7 +215,7 @@ function render(){
 function preview(){const i=$('qi');if(!i)return;const x=quick(i.value);$('qp').textContent=!i.value?'':x?`${rs(x.amount)}, ${x.category}, from ${acc(x.account).name}${x.date===today()?'':', yesterday'}`:'Include an amount, for example 450'}
 const LAST='dash-view';
 function route(){let last='';try{last=localStorage.getItem(LAST)||''}catch{}
- const m=(location.hash.slice(1)||last).split('-'),was=ws,seen=view;m[1]=OLD[m[1]]||m[1];if(VIEWS[m[0]]){if(m[0]!==ws){ui.cat='';ui.q='';ui.list='All';ui.quick=''}ws=m[0];view=VIEWS[ws].some(v=>v[0]===m[1])?m[1]:'today';if(view!==seen){ui.cat='';ui.q=''}}try{localStorage.setItem(LAST,ws)}catch{}
+ const m=(location.hash.slice(1)||last).split('-'),was=ws,seen=view;m[1]=OLD[m[1]]||m[1];if(VIEWS[m[0]]){if(m[0]!==ws){ui.cat='';ui.q='';ui.quick=''}ws=m[0];view=VIEWS[ws].some(v=>v[0]===m[1])?m[1]:'today';if(view!==seen){ui.cat='';ui.q=''}}try{localStorage.setItem(LAST,ws)}catch{}
  render();if(was===ws||view==='today')scrollTo(0,0)}
 
 /* ---- forms: [field, label, type, options, required] ---- */
@@ -230,7 +229,7 @@ count:{f:()=>[['godown','Godown','select',GOD.map(g=>[g[0],g[1]])],['actual','Ba
 bill:{t:'bill',k:'bills',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',BTYPE],['amount','Amount (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Consumer, policy or loan number','text'],['outstanding','Loan balance left (₹)','number'],['rate','Loan interest, % a year','number']],d:()=>({type:'Other',due:today(),every:'m1',remind:3,outstanding:0,rate:0,done:false,ws:home()})},
 txn:{t:'entry',k:'txns',f:()=>[['kind','Kind','select',[['expense','Expense'],['income','Money in'],['transfer','Transfer between accounts']]],['amount','Amount (₹)','number',0,1],['account','Account','select',accs(1)],['to','Transfer to','select',accs(1)],['category','Category','select',CATS.all],['date','Date','date',0,1],['note','Note','text']],d:()=>({kind:'expense',...pair(),date:today(),category:CATS[home()][0]})},
 account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number']],d:()=>({type:view==='cash'?'Cash':'Bank',opening:0,ws:home()})},
-todo:{t:'to-do',k:'todos',f:()=>[['text','What needs doing','text',0,1],...side(),['list','List','select',LISTS.all]],d:()=>({list:LISTS[ws].includes(ui.list)?ui.list:'General',done:false,ws:ws==='all'&&['Consignment','Dubai'].includes(ui.list)?'business':home()})},
+todo:{t:'to-do',k:'todos',f:()=>[['text','What needs doing','text',0,1],...side()],d:()=>({list:'General',done:false,ws:home()})},
 bilty:{t:'consignment',k:'bilties',f:()=>[['party','Party','text',0,1],['transporter','Transporter','text',0,1],['lr','LR number','text'],['date','Dispatch date','date',0,1],['from','From','text'],['to','To','text'],['invoice','Invoice','text'],['packages','Packages','number'],['freight','Freight (₹)','number'],['terms','Freight terms','select',['To pay','Paid']],['status','Status','select',ST]],d:()=>({date:today(),packages:1,freight:0,terms:'To pay',status:'Pending',ws:'business'})},
 meter:{t:'meter',k:'meters',f:()=>[['name','Nickname','text',0,1],['holder','Name on the connection','text'],['no','Consumer number','text',0,1],['mno','Meter number','text'],['load','Contracted load (kW)','number'],['solar','Solar installed on, optional','date'],['ws','Belongs to','select',[['personal','Personal'],['business','Business']]],['prio','Priority, 1 is first, 0 for none','number'],['low','Own alert level (₹), 0 uses the shared one','number']],d:()=>({low:0,prio:0,load:0,holder:'',mno:'',solar:'',off:false,from:'',why:'',note:'',alert:'',ws:home()})},
 recharge:{f:()=>[['amount','Amount (₹)','number',0,1],['account','Paid from','select',accs(1)],['date','Date','date',0,1],['inc','Is it in the balance shown?','select',[['no','No, add it'],['yes','Yes, already included']]]]},
@@ -364,12 +363,11 @@ $('frm').addEventListener('keydown',ev=>{const d=ev.target.closest?.('.ln');if(e
 function hist(id){const m=S.meters.find(x=>x.id===id),B=billsOf(m),p=peak(m),mx=Math.max(...B.map(x=>x[2])),mn=k=>dt(k+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'});open=null;
  $('frm').innerHTML=`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${e(m.name)} bills</h2><p>${!p?'No bills yet. Add one from the monthly statement.':p.one?`About ${rs(p.want)} for two months. This is a first estimate from one bill, ${mn(p.a)}, plus 10%. Summer use may be higher.`:`${rs(p.want)} covers any two months, based on ${recent(m).length} bills${m.from?` since ${mn(m.from)}, ${e(m.why)}`:''}. The dearest two in a row were ${mn(p.a)} and ${mn(p.b)}, at ${rs(Math.round(p.c))}. The suggestion adds 10% for safety.`}</p>${m.note?`<p>${e(m.note)}</p>`:''}<div class="full">${[...B].reverse().map(x=>`<div class="bar"><span>${mn(x[0])}<br><small>${x[1]} units${x[5]?`<br>${x[5]} sent to grid`:''}</small></span><i style="width:${x[2]/mx*100}%"></i><span>${rs(Math.round(x[2]))}</span></div>`).join('')}</div><div class="btns full"><button type="button" class="go" data-act="mbill" data-id="${e(id)}">Add a month</button><button type="button" data-act="close">Close</button></div>`;
  $('dlg').showModal()}
-/* lists and categories differ by side, so offer only the ones that fit */
+/* categories differ by side, so offer only the ones that fit */
 function fit(el,list){const v=el.value;el.innerHTML=opts(list,list.includes(v)?v:list[0])}
 function shape(){
  if(open.type==='challan')return hints();
  if($('f_category'))fit($('f_category'),CATS[acc($('f_account').value)?.ws||home()]);
- if($('f_list'))fit($('f_list'),LISTS[$('f_ws')?.value||S.todos.find(t=>t.id===open.id)?.ws||home()]);
  if(open.type==='txn'&&$('f_kind')){const k=$('f_kind').value;$('l_to').hidden=k!=='transfer';$('l_category').hidden=k!=='expense';$('l_to').style.display=k==='transfer'?'':'none';$('l_category').style.display=k==='expense'?'':'none'}
  if(open.type==='bill'){const on=$('f_type').value==='Loan';for(const k of['outstanding','rate'])$('l_'+k).style.display=on?'':'none'}}
 function read(){const o={};for(const[k,,t]of F[open.type].f()){const el=$('f_'+k);if(el)o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
@@ -428,7 +426,7 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
 $('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list','sg','ct'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','sg','ct'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
 function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');
