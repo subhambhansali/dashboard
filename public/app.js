@@ -168,7 +168,7 @@ today(){
   if(c)items.push({d:T,h:`<div class="row"><div class="n">${c}<span>${c===1?'meter':'meters'}</span></div><div><b>Check electricity balance</b><br><small>No balance in the last 3 days</small></div><div class="end">${btn('go','power','Open')}</div></div>`})}
  items.sort((a,b)=>a.d<b.d?-1:1);
  const pend=mine('bilties').filter(b=>b.status==='Pending').length,ring=mine('bills').filter(b=>!b.done&&days(T,b.due)<=+b.remind);
- return`<div class="top"><div><h1>${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</h1><p class="m" style="margin-top:8px">${ring.length?`Reminders today: ${ring.map(b=>e(b.name)).join(', ')}`:'No bill reminders today'}</p></div></div>
+ return`<div class="top"><div><h1>Today</h1><p class="m" style="margin-top:8px">${ring.length?`Reminders today: ${ring.map(b=>e(b.name)).join(', ')}`:'No bill reminders today'}</p></div></div>
  ${ws==='all'?glance():''}<div class="two"><section><div class="sh"><h2>Next 30 days</h2>${btn('add','bill','Add bill')}</div>${items.map(x=>x.h).join('')||none('Nothing due. Add a bill or a dated to-do and it appears here.')}</section>
  <div><section><h2>Add an expense</h2><p class="m" style="margin:4px 0 8px">Type it the way you say it</p>${ws==='all'?`<div class="seg small" role="group" aria-label="Expense for" style="--n:2;--i:${ui.side==='business'?1:0}"><i></i>${SIDES.map(([w,l])=>`<button data-act="side" data-id="${w}" aria-pressed="${ui.side===w}">${l}</button>`).join('')}</div>`:''}<form class="quick" id="qf"><input id="qi" aria-label="Quick expense" autocomplete="off" placeholder="${(ws==='all'?ui.side:ws)==='personal'?'450 petrol cash':'2800 tempo cash'}" value="${e(ui.quick)}"><button class="go">Add</button></form><p class="m" id="qp" style="margin-top:8px;min-height:1.5em"></p></section>
  <section><h2>Cash and bank</h2><div class="big">${rs(total(mine('accounts')))}</div>${accList()}</section>
@@ -305,6 +305,12 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
 $('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(i==='q'||i==='bq'){ui[i]=v;render()}});
 $('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list'].includes(i)){ui[i]=v;render()}});
+/* date and clock in the top bar; the screens are redrawn when the day changes */
+let shownDay=today();
+function tick(){const d=new Date(),[b,s]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toUpperCase(),day=d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ if(b.textContent!==t)b.textContent=t;if(s.textContent!==day)s.textContent=day;
+ if(shownDay!==today()&&!$('dlg').open){shownDay=today();render()}}
+tick();setInterval(tick,1000);
 addEventListener('hashchange',route);
 ui.quick='';route();
 }

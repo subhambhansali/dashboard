@@ -4,7 +4,7 @@ $session = require_session();
 page_top('Dashboard', 'app');
 $json = json_encode(load_state(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 ?>
-<header><div class="w"><div class="seg" id="ws" role="group" aria-label="Show"></div><a class="set" href="settings.php">Settings</a></div></header>
+<header><div class="w"><div class="now" id="now"><b></b><span></span></div><div class="seg" id="ws" role="group" aria-label="Show"></div><a class="set" href="settings.php">Settings</a></div></header>
 <nav aria-label="Sections"><div class="w" id="nav"></div></nav>
 <div id="offline" role="alert" hidden><div class="w"><span id="offmsg"></span> <button data-act="retry">Try again</button></div></div>
 <main class="w" id="main"></main>
