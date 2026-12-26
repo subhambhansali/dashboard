@@ -204,7 +204,7 @@ function render(){
  $('ws').style.setProperty('--i',SCOPES.findIndex(x=>x[0]===ws));
  for(const a of $('ws').querySelectorAll('a')){const w=a.dataset.ws;a.href=`#${w}-${VIEWS[w].some(v=>v[0]===view)?view:'today'}`;w===ws?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current')}
  $('nav').innerHTML=VIEWS[ws].map(([k,l])=>`<a href="#${ws}-${k}"${k===view?' aria-current="page"':''}>${l}</a>`).join('');
- $('main').innerHTML=V[view]();preview();
+ $('main').innerHTML=V[view]();for(const x of document.querySelectorAll('.big'))x.style.setProperty('--c',Math.max(8,x.textContent.length));preview();
  const el=f&&$('main').contains($(f))&&$(f);if(el){el.focus();try{el.setSelectionRange(ss,ss)}catch{}}}
 function preview(){const i=$('qi');if(!i)return;const x=quick(i.value);$('qp').textContent=!i.value?'':x?`${rs(x.amount)}, ${x.category}, from ${acc(x.account).name}${x.date===today()?'':', yesterday'}`:'Include an amount, for example 450'}
 const LAST='dash-view';
@@ -274,7 +274,7 @@ function stockView(){
  const L=all.filter(x=>(g==='all'||x.q[g])&&ui.sq.toLowerCase().split(/\s+/).every(w=>x.i.name.toLowerCase().includes(w))).sort((a,b)=>byName(a.i,b.i));
  const wt=x=>x.i.kg?kgs(at(x)*x.i.kg):'–',known=L.filter(x=>x.i.kg);
  const n=v=>v?v.toLocaleString('en-IN'):'<span class="z">0</span>';
- const words=ui.cq.toLowerCase().split(/\s+/),H=S.challans.filter(c=>(ui.ct==='all'||c.type===ui.ct)&&(!ui.cq||words.every(w=>[c.no&&'challan '+c.no,longDay(c.date),c.party,c.transporter,c.lr,c.vehicle,c.note,gn(c.from),gn(c.to),...linesOf(c).map(m=>item(m.item)?.name)].join(' ').toLowerCase().includes(w)))).sort((a,b)=>byTime(b,a));
+ const words=ui.cq.toLowerCase().split(/\s+/),H=S.challans.filter(c=>(ui.ct==='all'||c.type===ui.ct)&&(!ui.cq||words.every(w=>[c.no&&'challan '+c.no,longDay(c.date),c.party,c.transporter,c.lr,c.vehicle,c.driver,c.assistant,c.note,gn(c.from),gn(c.to),...linesOf(c).map(m=>item(m.item)?.name)].join(' ').toLowerCase().includes(w)))).sort((a,b)=>byTime(b,a));
  return`<div class="top"><div><h1>Stock</h1><p style="margin-top:8px">${GOD.map(([k,,s])=>`${s} ${bags(sumOf(x=>x.q[k]))}`).join(', ')}</p></div><div class="btns">${btn('challan','received','Goods received','go')}${btn('challan','sent','Goods sent')}${btn('challan','transfer','Transfer')}</div></div>
  <section><div class="sh"><h2>In hand</h2>${btn('add','item','Add item')}</div>
  <div class="f"><select id="sg" aria-label="Godown">${opts([['all','All godowns'],...GOD.map(x=>[x[0],x[1]])],g)}</select><input id="sq" type="search" aria-label="Search items" placeholder="Search item or size" value="${e(ui.sq)}"></div>
@@ -291,7 +291,7 @@ function itemView(id){const i=item(id),q=stockNow()[id],bal={main:0,dubai:0,stor
 /* the printed copy, also shown on screen */
 function sheet(c){const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0),W=l.map(m=>(item(m.item)?.kg||0)*m.qty),row=(k,v)=>v?`<div><span>${k}</span><b>${e(v)}</b></div>`:'';
  return`<div class="ch">${c.off?`<p class="void">CANCELLED on ${longDay(iso(new Date(c.off)))}</p>`:''}<div class="cht"><strong>${c.no?KIND[c.type]+' challan':KIND[c.type]}</strong><div>${c.no?`<b>Challan no. ${c.no}</b><br>`:''}${longDay(c.date)}</div></div>
- <div class="chi">${row('From',c.type==='received'?c.party:gn(c.from))}${row(c.from||c.type==='received'?'To':'Godown',c.type==='sent'?c.party:gn(c.to))}${row('Transporter',c.transporter)}${row('LR number',c.lr)}${row('Vehicle number',c.vehicle)}${row('Note',c.note)}</div>
+ <div class="chi">${row('From',c.type==='received'?c.party:gn(c.from))}${row(c.from||c.type==='received'?'To':'Godown',c.type==='sent'?c.party:gn(c.to))}${row('Transporter',c.transporter)}${row('LR number',c.lr)}${row('Vehicle number',c.vehicle)}${row('Driver',c.driver)}${row('Assistant',c.assistant)}${row('Note',c.note)}</div>
  <table><thead><tr><th>No.</th><th>Item</th><th>Bags</th><th>Kg</th></tr></thead><tbody>${l.map((m,n)=>`<tr><td>${n+1}</td><td>${e(item(m.item)?.name)}</td><td>${m.qty}</td><td>${W[n]?kgs(W[n]):''}</td></tr>`).join('')}</tbody><tfoot><tr><td></td><td>Total</td><td>${t}</td><td>${W.length&&W.every(Boolean)?kgs(r2(W.reduce((a,b)=>a+b,0))):''}</td></tr></tfoot></table>
  ${c.no?'<div class="sig"><span>Prepared by</span><span>Received by</span></div>':''}</div>`}
 function challanView(id,ask){const c=S.challans.find(x=>x.id===id);
@@ -300,9 +300,9 @@ const lineRow=()=>'<div class="ln"><input class="li" list="dl_i" placeholder="It
 function challanForm(type){
  const list=(id,a)=>`<datalist id="${id}">${[...new Set(a.filter(Boolean))].sort().map(x=>`<option value="${e(x)}"></option>`).join('')}</datalist>`,g=(k,l,o,v)=>`<label>${l}<select id="s_${k}">${opts([...(v?[]:[['','Choose godown']]),...GOD.filter(x=>o.includes(x[0])).map(x=>[x[0],x[1]])],v)}</select></label>`,t=(k,l,x='')=>`<label>${l}<input id="s_${k}" autocomplete="off" ${x}></label>`,any=['main','dubai','store'];
  show(`<h2 id="dh">${KIND[type]}</h2><label>Date<input id="s_date" type="date" value="${today()}" max="${today()}"></label>${type==='received'?g('to','Received at',any,''):type==='sent'?g('from','Sent from',['main','store'],''):g('from','From',any,'dubai')+g('to','To',any,'main')}
- ${type==='received'?t('party','Received from, optional','list="dl_p"'):type==='sent'?t('party','Sent to','list="dl_p"'):''}${type==='transfer'?'':t('transporter','Transporter, optional','list="dl_t"')+t('lr','LR number, optional')}${t('vehicle','Vehicle number, optional')}${t('note','Note, optional','maxlength="250"')}
+ ${type==='received'?t('party','Received from, optional','list="dl_p"'):type==='sent'?t('party','Sent to','list="dl_p"'):''}${type==='transfer'?'':t('transporter','Transporter, optional','list="dl_t"')+t('lr','LR number, optional')}${t('vehicle','Vehicle number, optional','list="dl_v"')}${type==='transfer'?t('driver','Driver name, optional','list="dl_d"')+t('assistant','Assistant name, optional','list="dl_a"'):''}${t('note','Note, optional','maxlength="250"')}
  <div class="full" id="lines"><b>Items</b>${lineRow()}</div><div class="btns full"><button type="button" data-act="lna">Add another item</button><b id="lt" style="align-self:center"></b></div>
- ${list('dl_i',S.items.map(i=>i.name))}${list('dl_p',S.challans.filter(c=>c.type===type).map(c=>c.party))}${list('dl_t',[...S.challans,...S.bilties].map(c=>c.transporter))}
+ ${['vehicle','driver','assistant'].map(k=>list('dl_'+k[0],S.challans.map(c=>c[k]))).join('')}${list('dl_i',S.items.map(i=>i.name))}${list('dl_p',S.challans.filter(c=>c.type===type).map(c=>c.party))}${list('dl_t',[...S.challans,...S.bilties].map(c=>c.transporter))}
  <p class="err" id="fe" role="alert"></p><div class="btns full"><button class="go">Save challan</button><button type="button" data-act="close">Cancel</button></div>`,1);
  open={type:'challan',id:type}}
 const formLines=()=>[...document.querySelectorAll('.ln')].map(d=>({d,name:d.querySelector('.li').value.trim().replace(/\s+/g,' '),raw:d.querySelector('.lq').value,qty:+d.querySelector('.lq').value}));
@@ -311,7 +311,7 @@ function hints(){const q=stockNow(),from=$('s_from')?.value,L=formLines();for(co
  const t=L.reduce((a,x)=>a+(x.name&&x.qty>0?x.qty:0),0);$('lt').textContent=t?`Total ${bags(t)}`:''}
 function saveChallan(){
  const type=open.id,v=k=>$('s_'+k)?.value.trim()||'',err=m=>{$('fe').textContent=m};
- const c={id:uid(),type,no:0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),note:v('note'),at:Date.now(),off:0};
+ const c={id:uid(),type,no:0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),driver:v('driver'),assistant:v('assistant'),note:v('note'),at:Date.now(),off:0};
  if(!c.date||c.date>today())return err('Choose a date, today or earlier.');
  if(type!=='sent'&&!c.to||type!=='received'&&!c.from)return err('Choose the godown.');
  if(type==='transfer'&&c.from===c.to)return err('Choose two different godowns.');
@@ -325,7 +325,7 @@ function saveChallan(){
  commit(`Challan ${c.no} saved`,()=>{S.items.push(...add);S.challans.push(c);S.moves.push(...mv)},1);challanView(c.id)}
 const shortText=(s,q)=>s.was<=q[s.i][s.g]&&s.d>=today()||s.was===q[s.i][s.g]?`Only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`:`On ${longDay(s.d)} there were only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`;
 function saveCount(id,o){const d=o.actual-stockNow()[id][o.godown];close();if(!d)return toast('The count already matches');
- const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',note:o.note,at:Date.now(),off:0};
+ const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',driver:'',assistant:'',note:o.note,at:Date.now(),off:0};
  commit('Count corrected',()=>{S.challans.push(c);S.moves.push({id:uid(),challan:c.id,item:id,qty:d})},1)}
 function voidChallan(id){const s=shortage(S.challans.map(c=>c.id===id?{...c,off:1}:c),S.moves);
  if(s){challanView(id);return $('fe').textContent=`This cannot be cancelled, because later entries used the stock: ${item(s.i).name} in ${gn(s.g)} would be ${bags(-s.n)} short.`}

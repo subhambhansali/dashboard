@@ -62,6 +62,6 @@ page_top('Settings');
 <label>Current password<input type="password" name="old" autocomplete="current-password" required></label>
 <label>New password, 10 characters or more<input type="password" name="new" autocomplete="new-password" minlength="10" required></label>
 <label>Confirm new password<input type="password" name="again" autocomplete="new-password" minlength="10" required></label><button>Change password</button></form></section>
-<section><h2>Signed in as <?= h($session['login']) ?></h2>
+<section><h2>Signed in as <span style="text-transform:none"><?= h($session['login']) ?></span></h2>
 <form method="post"><?= $csrf ?><input type="hidden" name="act" value="out"><button>Sign out</button></form></section>
 <?php page_end();
