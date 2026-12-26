@@ -307,7 +307,7 @@ $('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;i
 $('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
-function tick(){const d=new Date(),[b,s]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toUpperCase(),day=d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');
  if(b.textContent!==t)b.textContent=t;if(s.textContent!==day)s.textContent=day;
  if(shownDay!==today()&&!$('dlg').open){shownDay=today();render()}}
 tick();setInterval(tick,1000);
