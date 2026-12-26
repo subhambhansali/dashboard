@@ -194,9 +194,7 @@ power(){
  <div class="rc" data-l="${H[6]}"><button class="b" data-act="hist" data-id="${e(x.m.id)}" aria-label="Bill history of ${e(x.m.name)}">View</button></div>
  <form class="quick nb" data-l="${H[7]}" data-meter="${e(x.m.id)}"><input id="nb_${e(x.m.id)}" inputmode="decimal" autocomplete="off" placeholder="Balance" aria-label="New balance for ${e(x.m.name)} ${e(x.m.no)}" value="${e(ui.draft[x.m.id])}"><button>Save</button></form></div>`;
  return`<div class="top"><div><h1>Electricity</h1><p style="margin-top:8px">${n('now')} to recharge, ${n('none')+n('old')} to check, ${n('ok')} with enough balance</p>${Q.some(x=>x.want)?`<p class="m">Adding ${rs(Q.reduce((a,x)=>a+x.want,0))} in total would keep these meters going for ${e(S.cover)} days. Update old balances first.</p>`:''}</div>${btn('add','meter','Add meter')}</div>
- <section><div class="sh" style="flex-wrap:wrap"><h2>Prepaid meters</h2><a class="site" href="${APDCL}" target="_blank" rel="noopener">Open APDCL balance page</a></div>
- <p class="m" style="margin-bottom:12px;max-width:68ch">Recharge now and Check balance open the APDCL page and copy that meter’s consumer number. Paste it there, then come back and type the new balance here.</p>
- ${Q.length?`<div class="mh" aria-hidden="true">${H.map(h=>`<span>${h}</span>`).join('')}</div>`:''}${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
+ <section class="ml">${Q.length?`<div class="mh" aria-hidden="true">${H.map(h=>`<span>${h}</span>`).join('')}</div>`:''}${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
  `},
 stock(){return stockView()},
 consignment(){

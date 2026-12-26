@@ -118,3 +118,5 @@ dialog label{align-content:end}
 @media(pointer:coarse){:root{--tap:42px}input,select{font-size:16px}}
 .rc{display:grid;gap:6px}.rc .b{width:100%;display:grid;place-items:center;min-height:var(--tap);padding:0 6px;border:2px solid var(--ink);color:inherit;font-weight:600;text-decoration:none;text-align:center;line-height:1.15}.rc .b:hover{background:var(--soft)}.rc .go{background:var(--red);border-color:var(--red);color:var(--onred)}.rc .t{min-height:28px;padding:0;font-size:12px}
 @media(max-width:480px){.rc .b{font-size:12px;padding:0 2px}}@media(max-width:340px){.rc .b{font-size:11px;letter-spacing:-.02em}}
+.ml{padding-top:0}.ml>.mt:first-of-type{border-top:0}
+@media(min-width:1200px){.ml{border-top:0}}
