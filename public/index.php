@@ -9,6 +9,7 @@ $json = json_encode(load_state(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE |
 <div id="offline" role="alert" hidden><div class="w"><span id="offmsg"></span> <button data-act="retry">Try again</button></div></div>
 <main class="w" id="main"></main>
 <dialog id="dlg" aria-labelledby="dh"><form id="frm" novalidate></form></dialog>
+<div id="print"></div>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="state" data-csrf="<?= h($session['csrf']) ?>"><?= $json ?></script>
 <script src="<?= h(asset('app.js')) ?>"></script>

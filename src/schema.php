@@ -9,9 +9,11 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const WS = ['personal', 'business'];
+
+const GODOWNS = ['', 'main', 'dubai', 'store'];
 
 const TABLES = [
     'accounts' => ['ws' => WS, 'name' => 'str:120', 'type' => ['Cash', 'Bank', 'Other'], 'opening' => 'num'],
@@ -30,6 +32,12 @@ const TABLES = [
     'mlog' => ['meter' => 'str:40', 'at' => 'big', 'kind' => ['check', 'recharge'], 'amount' => 'num', 'txn' => 'str:40'],
     'mbills' => ['meter' => 'str:40', 'month' => 'month', 'units' => 'num', 'cost' => 'num', 'days' => 'int', 'recharge' => 'num',
         'exported' => 'num', 'banked' => 'num'],
+    // Stock. A challan has one move per item; stock in hand is always the sum of the moves.
+    'items' => ['name' => 'str:120', 'kg' => 'num'], // kg in one bag, 0 while not known
+    'challans' => ['type' => ['received', 'sent', 'transfer', 'opening', 'count'], 'no' => 'int', 'date' => 'date', 'from' => GODOWNS,
+        'to' => GODOWNS, 'party' => 'str:120', 'transporter' => 'str:120', 'lr' => 'str:60', 'vehicle' => 'str:40', 'note' => 'str:250',
+        'at' => 'big', 'off' => 'big'], // off: when it was cancelled, 0 while it counts
+    'moves' => ['challan' => 'str:40', 'item' => 'str:40', 'qty' => 'int'],
 ];
 
 /** Settings the app may change, with their starting values. */

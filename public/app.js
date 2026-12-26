@@ -23,14 +23,14 @@ const EVERY=[['m1','Every month'],['m2','Every 2 months'],['m3','Every 3 months'
 const REM=[['0','On the due date'],['1','1 day before'],['3','3 days before'],['7','7 days before'],['15','15 days before'],['30','30 days before']];
 const ST=['Pending','Received','Sent to party','Delivered'];
 const LISTS={personal:['General','Family'],business:['General','Consignment','Dubai'],all:['General','Family','Consignment','Dubai']};
-const VIEWS={business:[['today','Today'],['consignment','Consignment'],['bills','Bills'],['power','Electricity'],['cash','Cash'],['bank','Bank'],['todo','To do']]};
-VIEWS.personal=VIEWS.business.filter(v=>v[0]!=='consignment');
+const VIEWS={business:[['today','Today'],['consignment','Consignment'],['stock','Stock'],['bills','Bills'],['power','Electricity'],['cash','Cash'],['bank','Bank'],['todo','To do']]};
+VIEWS.personal=VIEWS.business.filter(v=>v[0]!=='consignment'&&v[0]!=='stock');
 const OLD={bilty:'consignment',money:'cash'}; // earlier addresses, so saved links still open
 VIEWS.all=VIEWS.business;
 const SCOPES=[['all','Overall'],['personal','Personal'],['business','Business']],SIDES=SCOPES.slice(1);
 
 /* ---- saving: the page changes S, then sync() sends whatever differs from the last saved copy ---- */
-const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills'],SETTINGS=['lowBal','lowDays','cover'];
+const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills','items','challans','moves'],SETTINGS=['lowBal','lowDays','cover'];
 const csrf=$('state').dataset.csrf;
 let S=JSON.parse($('state').textContent),saved=copy(S),sending=false;
 function copy(s){const m={};for(const t of TABLES)m[t]=new Map(s[t].map(r=>[r.id,JSON.stringify(r)]));for(const k of SETTINGS)m[k]=s[k];return m}
@@ -58,7 +58,7 @@ addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
 addEventListener('online',()=>sync());
 
-let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',draft:{}},undo=null,open=null,tm;
+let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',list:'All',sg:'all',sq:'',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
 const has=w=>ws==='all'||w===ws;
 const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
 const home=()=>ws==='all'?'personal':ws;
@@ -68,7 +68,7 @@ const mark=w=>ws==='all'?`<span class="mark ${w}">${SIDES.find(x=>x[0]===w)?.[1]
 const acc=id=>S.accounts.find(a=>a.id===id);
 const wsOf=t=>acc(t.account)?.ws;
 const bal=id=>r2(S.txns.reduce((n,t)=>n+(t.account===id?(t.kind==='expense'||t.kind==='transfer'?-t.amount:t.amount):0)+(t.kind==='transfer'&&t.to===id?t.amount:0),acc(id).opening));
-function commit(msg,fn){undo=JSON.stringify(S);fn();sync();render();toast(msg,true)}
+function commit(msg,fn,keep){undo=keep?null:JSON.stringify(S);fn();sync();render();toast(msg,!keep)}
 function toast(m,u){$('toast').innerHTML=`<span>${e(m)}</span>${u?'<button class="t" data-act="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,7000)}
 const opts=(a,v)=>a.map(o=>{const[k,l]=Array.isArray(o)?o:[o,o];return`<option value="${e(k)}"${String(v)===String(k)?' selected':''}>${e(l)}</option>`}).join('');
 const cnt=d=>{const n=days(today(),d);return`<div class="n">${Math.abs(n)}<span>${n<0?(n===-1?'day late':'days late'):n===0?'due today':n===1?'day':'days'}</span></div>`};
@@ -190,6 +190,7 @@ power(){
  <p class="m" style="margin-bottom:12px;max-width:68ch">Copy a number, look it up on the APDCL page, then type the balance here and press Enter. The next meter is selected for you.</p>
  ${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
  `},
+stock(){return stockView()},
 consignment(){
  const q=ui.bq.toLowerCase(),B=mine('bilties').filter(b=>(ui.bst==='All'||(ui.bst==='Open'?b.status!=='Delivered':b.status===ui.bst))&&(!q||[b.lr,b.party,b.transporter,b.invoice,b.from,b.to].join(' ').toLowerCase().includes(q))).sort((a,b)=>ST.indexOf(a.status)-ST.indexOf(b.status)||(a.date<b.date?-1:1)),n=mine('bilties').filter(b=>b.status==='Pending').length;
  return`<div class="top"><div><h1>Consignments</h1><p class="m" style="margin-top:8px">${n} awaited from transporters</p></div>${btn('add','bilty','Add consignment','go')}</div><section><div class="f"><select id="bst" aria-label="Status">${opts([['Open','All not delivered'],...ST,['All','Everything']],ui.bst)}</select><input id="bq" type="search" aria-label="Search consignments" placeholder="Party, LR, invoice or city" value="${e(ui.bq)}"></div>${B.map(biltyRow).join('')||none('No consignments match.')}</section>`},
@@ -217,6 +218,8 @@ const side=()=>ws==='all'?[['ws','Belongs to','select',SIDES]]:[];
 /* start a new entry from an account on the screen being viewed */
 function pair(){const A=mine('accounts'),a=A.find(x=>kindOf(x)===view)||A[0];return{account:a?.id,to:A.find(x=>x!==a&&x.ws===a.ws)?.id}}
 const F={
+item:{t:'item',k:'items',f:()=>[['name','Item name and size','text',0,1],['kg','Kg in one bag, 0 if not known yet','number']],d:()=>({name:'',kg:0})},
+count:{f:()=>[['godown','Godown','select',GOD.map(g=>[g[0],g[1]])],['actual','Bags actually there','number',0,1],['note','Reason, optional','text']],d:()=>({godown:ui.sg==='all'?'main':ui.sg,actual:'',note:''})},
 bill:{t:'bill',k:'bills',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',BTYPE],['amount','Amount (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Consumer, policy or loan number','text'],['outstanding','Loan balance left (₹)','number'],['rate','Loan interest, % a year','number']],d:()=>({type:'Other',due:today(),every:'m1',remind:3,outstanding:0,rate:0,done:false,ws:home()})},
 txn:{t:'entry',k:'txns',f:()=>[['kind','Kind','select',[['expense','Expense'],['income','Money in'],['transfer','Transfer between accounts']]],['amount','Amount (₹)','number',0,1],['account','Account','select',accs(1)],['to','Transfer to','select',accs(1)],['category','Category','select',CATS.all],['date','Date','date',0,1],['note','Note','text']],d:()=>({kind:'expense',...pair(),date:today(),category:CATS[home()][0]})},
 account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number']],d:()=>({type:view==='cash'?'Cash':'Bank',opening:0,ws:home()})},
@@ -237,37 +240,137 @@ function form(type,id,vals){
  const v=vals||rec||(type==='mbill'?{month:lm,days:monthDays(lm)}:mr?{amount:mr.want||'',account:firstAcc(mr.m.ws),date:today(),inc:mr.rose?'yes':'no'}:b?{amount:b.amount,account:firstAcc(b.ws),date:today()}:a?{amount:bal(id)}:c.d());
  open={type,id};
  const bm=type==='mbill'&&S.meters.find(x=>x.id===id);
- const h=bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
+ const h=type==='count'?`Correct count: ${item(id).name}`:bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
  $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. Removing it also takes it off the meter balance.':rec.bill?'This is a bill payment. Removing it marks that bill unpaid again.':'This is a balance correction. Removing it restores the earlier balance.'}</p>`:c.f().map(([k,l,t,o])=>`<label id="l_${k}">${l}${t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join(''))+
  (b&&b.type==='Loan'&&b.outstanding?'<p class="m">The loan balance falls by the amount paid less one month of interest. This is an estimate, so check it with your lender’s statement.</p>':'')+
  (mr?'<p class="m">This records a recharge you have already made. It does not pay APDCL.</p>':'')+
  (type==='meter'&&id&&logs(id).length?`<div class="full"><b>History</b>${logs(id).reverse().slice(0,8).map(x=>`<div class="row pl"><span>${nice(iso(new Date(x.at)))}, ${x.kind==='check'?'balance':'recharge'}</span><span class="end">${rs(x.amount)}<button type="button" class="t" data-act="dellog" data-id="${e(x.id)}">Remove</button></span></div>`).join('')}</div>`:'')+
  `<p class="err" id="fe" role="alert"></p><div class="btns full">${lock?'':`<button class="go">${b?'Mark paid':mr?'Record recharge':'Save'}</button>`}<button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">${lock?'Remove entry':'Delete'}</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
  shape();if(!$('dlg').open)$('dlg').showModal()}
+/* ---- stock ----
+   Every change is a challan with one move per item, and stock is the sum of the moves.
+   Nothing is erased: a wrong challan is cancelled and stays in the history. */
+const GOD=[['main','Main godown','Main'],['dubai','Dubai godown','Dubai'],['store','Store godown','Store']];
+const gn=g=>GOD.find(x=>x[0]===g)?.[1]||'';
+const item=id=>S.items.find(x=>x.id===id);
+const same=(a,b)=>a.trim().replace(/\s+/g,' ').toLowerCase()===b.trim().replace(/\s+/g,' ').toLowerCase();
+const bags=n=>n.toLocaleString('en-IN')+(Math.abs(n)===1?' bag':' bags');
+const kgs=n=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const KIND={received:'Goods received',sent:'Goods sent',transfer:'Stock transfer',opening:'Opening stock',count:'Count corrected'};
+const chNo=c=>c.no?`Challan ${c.no}`:KIND[c.type];
+const longDay=d=>dt(d).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+const linesOf=c=>S.moves.filter(m=>m.challan===c.id);
+const byName=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true});
+const byTime=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a.at-b.at;
+function stockNow(){const C=new Map(S.challans.filter(c=>!c.off).map(c=>[c.id,c])),q={};for(const i of S.items)q[i.id]={main:0,dubai:0,store:0};
+ for(const m of S.moves){const c=C.get(m.challan),r=q[m.item];if(!c||!r)continue;if(c.to)r[c.to]+=m.qty;if(c.from)r[c.from]-=m.qty}return q}
+/* the first day on which a godown would go below zero, or null */
+function shortage(challans,moves){const C=new Map(challans.filter(c=>!c.off).map(c=>[c.id,c])),day={};
+ for(const m of moves){const c=C.get(m.challan);if(!c)continue;for(const[g,s]of[[c.to,1],[c.from,-1]])if(g){const k=m.item+'|'+g;day[k]??={};day[k][c.date]=(day[k][c.date]||0)+s*m.qty}}
+ for(const k in day){let n=0;for(const d of Object.keys(day[k]).sort()){const was=n;n+=day[k][d];if(n<0){const[i,g]=k.split('|');return{i,g,d,n,was}}}}return null}
+const path=c=>c.type==='received'?`${c.party?e(c.party)+' to ':'Into '}${gn(c.to)}`:c.type==='sent'?`${gn(c.from)} to ${e(c.party)}`:c.type==='transfer'?`${gn(c.from)} to ${gn(c.to)}`:gn(c.to);
+function stockView(){
+ const q=stockNow(),all=S.items.map(i=>({i,q:q[i.id],t:q[i.id].main+q[i.id].dubai+q[i.id].store})),sumOf=f=>all.reduce((n,x)=>n+f(x),0),g=ui.sg,at=x=>g==='all'?x.t:x.q[g];
+ const L=all.filter(x=>(g==='all'||x.q[g])&&ui.sq.toLowerCase().split(/\s+/).every(w=>x.i.name.toLowerCase().includes(w))).sort((a,b)=>byName(a.i,b.i));
+ const wt=x=>x.i.kg?kgs(at(x)*x.i.kg):'–',known=L.filter(x=>x.i.kg);
+ const n=v=>v?v.toLocaleString('en-IN'):'<span class="z">0</span>';
+ const words=ui.cq.toLowerCase().split(/\s+/),H=S.challans.filter(c=>(ui.ct==='all'||c.type===ui.ct)&&(!ui.cq||words.every(w=>[c.no&&'challan '+c.no,longDay(c.date),c.party,c.transporter,c.lr,c.vehicle,c.note,gn(c.from),gn(c.to),...linesOf(c).map(m=>item(m.item)?.name)].join(' ').toLowerCase().includes(w)))).sort((a,b)=>byTime(b,a));
+ return`<div class="top"><div><h1>Stock</h1><p style="margin-top:8px">${GOD.map(([k,,s])=>`${s} ${bags(sumOf(x=>x.q[k]))}`).join(', ')}</p></div><div class="btns">${btn('challan','received','Goods received','go')}${btn('challan','sent','Goods sent')}${btn('challan','transfer','Transfer')}</div></div>
+ <section><div class="sh"><h2>In hand</h2>${btn('add','item','Add item')}</div>
+ <div class="f"><select id="sg" aria-label="Godown">${opts([['all','All godowns'],...GOD.map(x=>[x[0],x[1]])],g)}</select><input id="sq" type="search" aria-label="Search items" placeholder="Search item or size" value="${e(ui.sq)}"></div>
+ ${L.length?`<table class="sk"><thead><tr><th scope="col">Item</th>${GOD.map(x=>`<th scope="col">${x[2]}</th>`).join('')}<th scope="col">Total</th><th scope="col">Kg</th></tr></thead><tbody>${L.map(x=>`<tr><th scope="row"><button class="edit" data-act="item" data-id="${e(x.i.id)}">${e(x.i.name)}</button>${x.i.kg?`<small>${kgs(x.i.kg)} kg a bag</small>`:''}</th>${GOD.map(([k])=>`<td${g===k?' class="on"':''}>${n(x.q[k])}</td>`).join('')}<td><b>${x.t.toLocaleString('en-IN')}</b></td><td>${wt(x)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">${L.length} ${L.length===1?'item':'items'}</th>${GOD.map(([k])=>`<td>${L.reduce((a,x)=>a+x.q[k],0).toLocaleString('en-IN')}</td>`).join('')}<td>${L.reduce((a,x)=>a+x.t,0).toLocaleString('en-IN')}</td><td>${known.length?kgs(known.reduce((a,x)=>a+at(x)*x.i.kg,0))+(known.length<L.length?'*':''):'–'}</td></tr></tfoot></table>${known.length&&known.length<L.length?'<p class="m" style="margin-top:8px">* Only items whose weight is known.</p>':''}`:none(S.items.length?'No items match.':'No items yet. Load your stock list from Settings, or add an item.')}</section>
+ <section><h2 style="margin-bottom:12px">Challans and history</h2><div class="f"><select id="ct" aria-label="Kind">${opts([['all','Everything'],...Object.entries(KIND)],ui.ct)}</select><input id="cq" type="search" aria-label="Search challans" placeholder="Search item, party, LR or date" value="${e(ui.cq)}"></div>
+ ${H.slice(0,100).map(c=>{const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0);return`<div class="row pl${c.off?' done':''}"><div><button class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)} · ${l.length} ${l.length===1?'item':'items'}</small></div><div class="end">${c.off?'<span class="tag r">Cancelled</span>':''}${c.type==='count'&&t>0?'+':''}${bags(t)}</div></div>`}).join('')||none('Nothing here yet.')}${H.length>100?`<p class="m" style="margin-top:10px">Showing the latest 100 of ${H.length}. Search to find older ones.</p>`:''}</section>`}
+function show(html,wide){open=null;$('dlg').className=wide?'wide':'';$('frm').innerHTML=html;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
+/* one item: what is where, and every movement with the balance after it */
+function itemView(id){const i=item(id),q=stockNow()[id],bal={main:0,dubai:0,store:0},R=[];
+ for(const c of S.challans.filter(c=>linesOf(c).some(m=>m.item===id)).sort(byTime)){const k=linesOf(c).filter(m=>m.item===id).reduce((a,m)=>a+m.qty,0);
+  if(!c.off){if(c.to)bal[c.to]+=k;if(c.from)bal[c.from]-=k}
+  R.push(`<div class="row pl${c.off?' done':''}"><div><button type="button" class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)}</small></div><div class="end"><span>${c.off?'<span class="tag r">Cancelled</span>':`${c.type==='transfer'?'':c.from||k<0?'−':'+'}${Math.abs(k)}<br><small>${[c.from,c.to].filter(Boolean).map(g=>`${GOD.find(x=>x[0]===g)[2]} ${bal[g]}`).join(', ')}</small>`}</span></div></div>`)}
+ show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${e(i.name)}</h2><p>${GOD.map(([k,,s])=>`${s} ${q[k]}`).join(', ')}. ${i.kg?`${kgs(i.kg)} kg a bag, ${kgs((q.main+q.dubai+q.store)*i.kg)} kg in all.`:'Weight not added yet.'}</p><div class="btns full"><button type="button" data-act="itemedit" data-id="${e(id)}">Edit name or kg</button><button type="button" data-act="count" data-id="${e(id)}">Correct count</button><button type="button" data-act="close">Close</button></div><div class="full"><b>History, latest first</b>${R.reverse().join('')||none('No movements yet.')}</div>`)}
+/* the printed copy, also shown on screen */
+function sheet(c){const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0),W=l.map(m=>(item(m.item)?.kg||0)*m.qty),row=(k,v)=>v?`<div><span>${k}</span><b>${e(v)}</b></div>`:'';
+ return`<div class="ch">${c.off?`<p class="void">CANCELLED on ${longDay(iso(new Date(c.off)))}</p>`:''}<div class="cht"><strong>${c.no?KIND[c.type]+' challan':KIND[c.type]}</strong><div>${c.no?`<b>Challan no. ${c.no}</b><br>`:''}${longDay(c.date)}</div></div>
+ <div class="chi">${row('From',c.type==='received'?c.party:gn(c.from))}${row(c.from||c.type==='received'?'To':'Godown',c.type==='sent'?c.party:gn(c.to))}${row('Transporter',c.transporter)}${row('LR number',c.lr)}${row('Vehicle number',c.vehicle)}${row('Note',c.note)}</div>
+ <table><thead><tr><th>No.</th><th>Item</th><th>Bags</th><th>Kg</th></tr></thead><tbody>${l.map((m,n)=>`<tr><td>${n+1}</td><td>${e(item(m.item)?.name)}</td><td>${m.qty}</td><td>${W[n]?kgs(W[n]):''}</td></tr>`).join('')}</tbody><tfoot><tr><td></td><td>Total</td><td>${t}</td><td>${W.length&&W.every(Boolean)?kgs(r2(W.reduce((a,b)=>a+b,0))):''}</td></tr></tfoot></table>
+ ${c.no?'<div class="sig"><span>Prepared by</span><span>Received by</span></div>':''}</div>`}
+function challanView(id,ask){const c=S.challans.find(x=>x.id===id);
+ show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${chNo(c)}</h2><div class="full">${sheet(c)}</div><p class="err" id="fe" role="alert">${ask?'Cancel this? The stock goes back to what it was, and the entry stays in the history.':''}</p><div class="btns full">${ask?`<button type="button" class="go" data-act="void" data-id="${e(id)}">Yes, cancel it</button><button type="button" data-act="view" data-id="${e(id)}">Keep it</button>`:`<button type="button" class="go" data-act="print" data-id="${e(id)}">Print or save PDF</button><button type="button" data-act="close">Close</button>${c.off||c.type==='opening'?'':`<button type="button" class="t" data-act="askvoid" data-id="${e(id)}">Cancel this ${c.no?'challan':'entry'}</button>`}`}</div>`,1)}
+const lineRow=()=>'<div class="ln"><input class="li" list="dl_i" placeholder="Item" aria-label="Item" autocomplete="off"><input class="lq" type="number" min="1" step="1" inputmode="numeric" placeholder="Bags" aria-label="Bags"><button type="button" class="t" data-act="lnx" aria-label="Remove this item">✕</button><small class="lh"></small></div>';
+function challanForm(type){
+ const list=(id,a)=>`<datalist id="${id}">${[...new Set(a.filter(Boolean))].sort().map(x=>`<option value="${e(x)}"></option>`).join('')}</datalist>`,g=(k,l,o,v)=>`<label>${l}<select id="s_${k}">${opts([...(v?[]:[['','Choose godown']]),...GOD.filter(x=>o.includes(x[0])).map(x=>[x[0],x[1]])],v)}</select></label>`,t=(k,l,x='')=>`<label>${l}<input id="s_${k}" autocomplete="off" ${x}></label>`,any=['main','dubai','store'];
+ show(`<h2 id="dh">${KIND[type]}</h2><label>Date<input id="s_date" type="date" value="${today()}" max="${today()}"></label>${type==='received'?g('to','Received at',any,''):type==='sent'?g('from','Sent from',['main','store'],''):g('from','From',any,'dubai')+g('to','To',any,'main')}
+ ${type==='received'?t('party','Received from, optional','list="dl_p"'):type==='sent'?t('party','Sent to','list="dl_p"'):''}${type==='transfer'?'':t('transporter','Transporter, optional','list="dl_t"')+t('lr','LR number, optional')}${t('vehicle','Vehicle number, optional')}${t('note','Note, optional','maxlength="250"')}
+ <div class="full" id="lines"><b>Items</b>${lineRow()}</div><div class="btns full"><button type="button" data-act="lna">Add another item</button><b id="lt" style="align-self:center"></b></div>
+ ${list('dl_i',S.items.map(i=>i.name))}${list('dl_p',S.challans.filter(c=>c.type===type).map(c=>c.party))}${list('dl_t',[...S.challans,...S.bilties].map(c=>c.transporter))}
+ <p class="err" id="fe" role="alert"></p><div class="btns full"><button class="go">Save challan</button><button type="button" data-act="close">Cancel</button></div>`,1);
+ open={type:'challan',id:type}}
+const formLines=()=>[...document.querySelectorAll('.ln')].map(d=>({d,name:d.querySelector('.li').value.trim().replace(/\s+/g,' '),raw:d.querySelector('.lq').value,qty:+d.querySelector('.lq').value}));
+function hints(){const q=stockNow(),from=$('s_from')?.value,L=formLines();for(const x of L){const i=x.name&&S.items.find(i=>same(i.name,x.name)),h=x.d.querySelector('.lh');
+  h.textContent=!x.name?'':!i?(open.id==='received'?'New item, it will be added':'Not on the list'):from?`${bags(q[i.id][from])} in ${gn(from)}`:'';h.classList.toggle('err',!!x.name&&(!i&&open.id!=='received'||!!i&&!!from&&x.qty>q[i.id][from]))}
+ const t=L.reduce((a,x)=>a+(x.name&&x.qty>0?x.qty:0),0);$('lt').textContent=t?`Total ${bags(t)}`:''}
+function saveChallan(){
+ const type=open.id,v=k=>$('s_'+k)?.value.trim()||'',err=m=>{$('fe').textContent=m};
+ const c={id:uid(),type,no:0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),note:v('note'),at:Date.now(),off:0};
+ if(!c.date||c.date>today())return err('Choose a date, today or earlier.');
+ if(type!=='sent'&&!c.to||type!=='received'&&!c.from)return err('Choose the godown.');
+ if(type==='transfer'&&c.from===c.to)return err('Choose two different godowns.');
+ if(type==='sent'&&!c.party)return err('Type who the goods are sent to.');
+ const L=formLines().filter(x=>x.name||x.raw),add=[],mv=[];if(!L.length)return err('Add at least one item.');
+ for(const x of L){if(!x.name)return err('One line has bags but no item.');if(!(x.qty>0)||x.qty%1||x.qty>1e6)return err(`Type whole bags for ${x.name}.`);
+  let i=[...S.items,...add].find(i=>same(i.name,x.name));if(!i){if(type!=='received')return err(`${x.name} is not on the item list. Pick a name from the list.`);i={id:uid(),name:x.name,kg:0};add.push(i)}
+  if(mv.some(m=>m.item===i.id))return err(`${i.name} is there twice. Put it on one line.`);mv.push({id:uid(),challan:c.id,item:i.id,qty:x.qty})}
+ const s=shortage([...S.challans,c],[...S.moves,...mv]);if(s)return err(shortText(s,stockNow()));
+ c.no=1+Math.max(0,...S.challans.filter(x=>x.date===c.date).map(x=>x.no));
+ commit(`Challan ${c.no} saved`,()=>{S.items.push(...add);S.challans.push(c);S.moves.push(...mv)},1);challanView(c.id)}
+const shortText=(s,q)=>s.was<=q[s.i][s.g]&&s.d>=today()||s.was===q[s.i][s.g]?`Only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`:`On ${longDay(s.d)} there were only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`;
+function saveCount(id,o){const d=o.actual-stockNow()[id][o.godown];close();if(!d)return toast('The count already matches');
+ const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',note:o.note,at:Date.now(),off:0};
+ commit('Count corrected',()=>{S.challans.push(c);S.moves.push({id:uid(),challan:c.id,item:id,qty:d})},1)}
+function voidChallan(id){const s=shortage(S.challans.map(c=>c.id===id?{...c,off:1}:c),S.moves);
+ if(s){challanView(id);return $('fe').textContent=`This cannot be cancelled, because later entries used the stock: ${item(s.i).name} in ${gn(s.g)} would be ${bags(-s.n)} short.`}
+ commit('Cancelled',()=>S.challans.find(c=>c.id===id).off=Date.now(),1);challanView(id)}
+/* the buttons of the stock screens; returns false when the button is not one of them */
+function stockAct(act,id,b){
+ if(act==='challan')challanForm(id);else if(act==='item')itemView(id);else if(act==='view')challanView(id);
+ else if(act==='itemedit'){$('dlg').className='';form('item',id)}else if(act==='count'){$('dlg').className='';form('count',id)}
+ else if(act==='askvoid')challanView(id,1);else if(act==='void')voidChallan(id);
+ else if(act==='print'){$('print').innerHTML=sheet(S.challans.find(c=>c.id===id));window.print()}
+ else if(act==='lna'){$('lines').insertAdjacentHTML('beforeend',lineRow());$('lines').lastElementChild.querySelector('input').focus()}
+ else if(act==='lnx'){const d=b.closest('.ln');if(document.querySelectorAll('.ln').length>1)d.remove();else d.querySelectorAll('input').forEach(x=>x.value='');hints()}
+ else return false;return true}
+$('frm').addEventListener('input',()=>open?.type==='challan'&&hints());
+/* Enter moves along the lines instead of saving a half-typed challan */
+$('frm').addEventListener('keydown',ev=>{const d=ev.target.closest?.('.ln');if(ev.key!=='Enter'||!d||ev.target.tagName!=='INPUT')return;ev.preventDefault();
+ if(ev.target.classList.contains('li'))d.querySelector('.lq').focus();else if(d.nextElementSibling)d.nextElementSibling.querySelector('input').focus();else stockAct('lna')});
 function hist(id){const m=S.meters.find(x=>x.id===id),B=billsOf(m),p=peak(m),mx=Math.max(...B.map(x=>x[2])),mn=k=>dt(k+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'});open=null;
  $('frm').innerHTML=`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${e(m.name)} bills</h2><p>${!p?'No bills yet. Add one from the monthly statement.':p.one?`About ${rs(p.want)} for two months. This is a first estimate from one bill, ${mn(p.a)}, plus 10%. Summer use may be higher.`:`${rs(p.want)} covers any two months, based on ${recent(m).length} bills${m.from?` since ${mn(m.from)}, ${e(m.why)}`:''}. The dearest two in a row were ${mn(p.a)} and ${mn(p.b)}, at ${rs(Math.round(p.c))}. The suggestion adds 10% for safety.`}</p>${m.note?`<p>${e(m.note)}</p>`:''}<div class="full">${[...B].reverse().map(x=>`<div class="bar"><span>${mn(x[0])}<br><small>${x[1]} units${x[5]?`<br>${x[5]} sent to grid`:''}</small></span><i style="width:${x[2]/mx*100}%"></i><span>${rs(Math.round(x[2]))}</span></div>`).join('')}</div><div class="btns full"><button type="button" class="go" data-act="mbill" data-id="${e(id)}">Add a month</button><button type="button" data-act="close">Close</button></div>`;
  $('dlg').showModal()}
 /* lists and categories differ by side, so offer only the ones that fit */
 function fit(el,list){const v=el.value;el.innerHTML=opts(list,list.includes(v)?v:list[0])}
 function shape(){
+ if(open.type==='challan')return hints();
  if($('f_category'))fit($('f_category'),CATS[acc($('f_account').value)?.ws||home()]);
  if($('f_list'))fit($('f_list'),LISTS[$('f_ws')?.value||S.todos.find(t=>t.id===open.id)?.ws||home()]);
  if(open.type==='txn'&&$('f_kind')){const k=$('f_kind').value;$('l_to').hidden=k!=='transfer';$('l_category').hidden=k!=='expense';$('l_to').style.display=k==='transfer'?'':'none';$('l_category').style.display=k==='expense'?'':'none'}
  if(open.type==='bill'){const on=$('f_type').value==='Loan';for(const k of['outstanding','rate'])$('l_'+k).style.display=on?'':'none'}}
 function read(){const o={};for(const[k,,t]of F[open.type].f()){const el=$('f_'+k);if(el)o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
-$('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;
+$('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(open.type==='challan')return saveChallan();
  const{type,id}=open,c=F[type],noClose=type==='mbill'&&$('f_close').value==='',o=read(),err=m=>$('fe').textContent=m;
  for(const[k,l,t,,q]of c.f()){if(q&&o[k]==='')return err(l+' is needed.');if(t==='number'){if(o[k]==='')o[k]=0;if(o[k]<0&&!['fix','check'].includes(type)&&k!=='opening'&&k!=='close')return err(l+' cannot be negative.')}}
  if(['pay','txn','recharge'].includes(type)&&!(o.amount>0))return err('Enter an amount above zero.');
  if(['pay','txn','recharge'].includes(type)&&!o.account)return err('Add an account first.');
  if(type==='txn'){if(o.kind==='transfer'&&(!o.to||o.to===o.account))return err('Choose two different accounts.');if(o.kind!=='transfer')o.to='';if(o.kind!=='expense')o.category=''}
 
+ if(type==='item'){o.name=o.name.replace(/\s+/g,' ');if(S.items.some(x=>x.id!==id&&same(x.name,o.name)))return err('This item is already on the list.')}
+ if(type==='count'&&o.actual%1)return err('Type whole bags.');
  if(type==='mbill'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(!(o.days>=1&&o.days<=100)||o.days%1)return err('Number of days should be a whole number from 1 to 100.')}
  if(type==='meter'){if(o.prio%1)return err('Priority should be a whole number.');o.no=o.no.replace(/[\s-]/g,'');if(!/^\d{1,12}$/.test(o.no))return err('The consumer number should have up to 12 digits.');o.no=o.no.padStart(12,'0');if(S.meters.some(x=>x.no===o.no&&x.id!==id))return err('This number is already on the list.')}
  if(type==='bill'){o.remind=+o.remind;o.day=dt(o.due).getDate();const old=S.bills.find(x=>x.id===id);if(old){if(old.due===o.due)o.day=old.day;else o.done=false}}
  close();
  if(type==='recharge'){const x=meter(S.meters.find(m=>m.id===id)),t=uid();let at=o.date===today()?Date.now():dt(o.date).getTime()+432e5;if(x.last)at=o.inc==='yes'?Math.min(at,x.last.at-1):Math.max(at,x.last.at+1);
   return commit('Recharge recorded',()=>{S.txns.push({id:t,date:o.date,kind:'expense',amount:o.amount,category:'Bills',account:o.account,to:'',note:'Electricity recharge, '+x.m.name,meter:id});S.mlog.push({id:uid(),meter:id,at,kind:'recharge',amount:o.amount,txn:t})})}
+ if(type==='count')return saveCount(id,o);
  if(type==='mbill')return commit('Bill saved',()=>{const{close:end,...b}=o,m=S.meters.find(x=>x.id===id),bid='b'+id.slice(0,30)+o.month,date=o.month+'-'+monthDays(o.month),old=S.mbills.find(x=>x.meter===id&&x.month===o.month);
   if(old)Object.assign(old,b);else S.mbills.push({id:bid,meter:id,...b});m.alert='';
   if(!noClose){const cid=('st'+m.no+date),row={id:cid,meter:id,at:dt(date).getTime()+86399e3,kind:'check',amount:end,txn:''};S.mlog=S.mlog.filter(x=>x.id!==cid);S.mlog.push(row)}});
@@ -276,7 +379,7 @@ $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;
  if(type==='txn'&&!id)ui.month=o.date.slice(0,7);
  commit('Saved',()=>{if(id)Object.assign(S[c.k].find(x=>x.id===id),o);else S[c.k].push({...c.d(),...o,id:uid()})})});
 function close(){$('dlg').close();open=null}
-$('dlg').addEventListener('close',()=>open=null);
+$('dlg').addEventListener('close',()=>{open=null;$('dlg').className=''});
 $('dlg').addEventListener('change',()=>open&&shape());
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const{act,id,type}=b.dataset;
  if(act==='add')form(id);
@@ -292,9 +395,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='side'){ui.side=id;render();$('qi').focus()}
  else if(act==='go')location.hash=ws+'-'+id;
  else if(act==='del'){const{type,id}=open;
+  if(type==='item'&&S.moves.some(m=>m.item===id))return $('fe').textContent='This item has stock entries, so it cannot be deleted.';
   if(type==='account'&&S.txns.some(t=>t.account===id||t.to===id))return $('fe').textContent='This account has entries, so it cannot be deleted.';
   close();commit('Deleted',()=>{if(type==='txn')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
  else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
+ else if(stockAct(act,id,b));
  else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
  else if(act==='undo'&&undo){S=JSON.parse(undo);undo=null;sync();render();toast('Undone')}
  else if(act==='retry')sync()});
@@ -303,8 +408,8 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  const F=[...document.querySelectorAll('[data-meter]')].map(x=>x.dataset.meter),nx=F[F.indexOf(id)+1];delete ui.draft[id];
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
-$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(i==='q'||i==='bq'){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','list','sg','ct'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
 function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');

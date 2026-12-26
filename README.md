@@ -1,6 +1,6 @@
 # Dashboard
 
-Personal and business dashboard: consignments (transporter bilty), bills, prepaid electricity meters, cash, bank and to-dos.
+Personal and business dashboard: consignments (transporter bilty), stock in three godowns with challans, bills, prepaid electricity meters, cash, bank and to-dos.
 Plain PHP and MySQL, no build step. Needs PHP 8.1 or newer and MySQL 5.7+ or MariaDB 10.3+.
 
 ## Set up on cPanel

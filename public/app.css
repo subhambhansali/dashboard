@@ -76,11 +76,26 @@ footer{border-top:1px solid var(--line);padding-block:14px;display:flex;gap:4px 
 .sub{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding-block:10px 8px;margin-top:8px;font-weight:800;font-variant-numeric:tabular-nums}.sub h3{margin:0;font-size:17px}
 .split{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}.bar i.personal{background:none;border:2px solid var(--ink)}
 @media(max-width:480px){header .w{gap:8px 12px}#ws{font-size:15px}#ws a{padding-inline:8px}.gl{font-size:14px}.gl th,.gl td{padding-left:8px}}
-@media(max-width:480px){nav .w{padding-inline:2px}nav a{font-size:13px;padding-inline:1px;letter-spacing:-.01em}}@media(max-width:340px){nav a{font-size:12px;letter-spacing:-.03em}}
+@media(max-width:480px){nav .w{padding-inline:2px}nav a{font-size:13px;padding-inline:1px;letter-spacing:-.01em}}@media(max-width:560px){nav .w:has(a:nth-child(8)){display:grid;grid-template-columns:repeat(4,1fr)}nav .w:has(a:nth-child(8)) a{padding-block:11px;font-size:14px}body:has(nav a:nth-child(8)){padding-bottom:112px}body:has(nav a:nth-child(8)) #toast{bottom:98px}}
+@media(max-width:340px){nav a{font-size:12px;letter-spacing:-.03em}}
 @media(max-width:400px){#ws{font-size:14px}.set{font-size:14px}}@media(max-width:340px){header .w{padding-inline:10px;column-gap:8px}#ws{font-size:13px}#ws a{padding-inline:6px}}
 @media(prefers-reduced-motion:reduce){.seg i,#ws a{transition:none}}
 
 .pr{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;font-size:13px;font-weight:800;background:var(--red);color:var(--onred);font-variant-numeric:tabular-nums}
+
+/* stock */
+.wide{width:min(820px,calc(100vw - 24px))}
+.sk{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.sk th,.sk td{text-align:right;padding:8px 0 8px 14px;font-weight:500;width:84px}.sk th:first-child{text-align:left;padding-left:0;width:auto}.sk thead th{font-size:14px;font-weight:700;color:var(--mute)}.sk tbody tr,.sk tfoot tr{border-top:1px solid var(--line)}.sk tfoot tr{border-top:2px solid var(--ink)}.sk tfoot th,.sk tfoot td{font-weight:800}.sk th small{display:block;font-weight:500}.sk .z{color:var(--mute)}.sk .on{font-weight:800}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px;gap:4px 8px;align-items:center;margin-top:8px}.ln .t{padding:0;text-decoration:none}.lh{grid-column:1/-1}.lh:empty{display:none}.lh.err{color:var(--red)}
+.ch{border:1px solid var(--line);padding:18px}.cht{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid;padding-bottom:10px;font-size:15px}.cht>div{text-align:right}.cht strong{font-size:20px;line-height:1.2;font-weight:800}
+.chi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 20px;padding-block:12px}.chi span{display:block;font-size:13px;opacity:.75}.chi b{overflow-wrap:anywhere}
+.ch table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.ch th,.ch td{border:1px solid;padding:6px 8px;text-align:right}.ch th:nth-child(2),.ch td:nth-child(2){text-align:left;width:99%}.ch th{font-size:14px;white-space:nowrap}.ch tfoot{display:table-row-group;font-weight:800}.ch tr{break-inside:avoid}
+.sig{display:flex;justify-content:space-between;gap:40px;padding-top:64px}.sig span{flex:0 1 220px;border-top:1px solid;padding-top:4px;text-align:center;font-size:14px}.void{color:var(--red);font-weight:800;margin-bottom:10px}
+#print{display:none}
+@media print{@page{size:A4;margin:14mm}:root{color-scheme:light}body{padding:0;background:#fff;color:#000}body>*{display:none!important}body>#print{display:block!important}.ch{border:0;padding:0}}
+@media(max-width:640px){.sk,.sk tbody,.sk thead,.sk tfoot{display:block}.sk tr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-block:6px}.sk th:first-child{grid-column:1/-1;padding-block:4px 0}.sk thead th:first-child{display:none}.sk th,.sk td{width:auto;padding:4px 0}.sk thead tr{border:0;padding-block:0}}
+@media(max-width:560px){.top .btns button{padding-inline:12px}.ch{padding:12px}.ln{grid-template-columns:minmax(0,1fr) 44px;border-top:1px solid var(--line);padding-top:8px}.ln .li{grid-column:1/-1}}
+@media(max-width:340px){nav .w:has(a:nth-child(8)) a{font-size:12.5px;letter-spacing:-.03em}}
 
 /* server pages */
 header a{color:inherit}.set{margin-left:auto;padding:12px 0;font-weight:600}

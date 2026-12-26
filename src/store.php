@@ -140,10 +140,35 @@ function apply_changes(array $changes): void
                 throw new BadInput('The change was not understood');
             }
         }
+        $stock = array_filter($changes, fn($c) => in_array($c[1], ['challans', 'moves', 'items'], true));
+        if ($stock) {
+            check_stock($stock);
+        }
         db()->commit();
     } catch (Throwable $e) {
         db()->rollBack();
         throw $e;
+    }
+}
+
+/** Rules that keep the stock trail trustworthy, checked on every stock change before it is saved. */
+function check_stock(array $changes): void
+{
+    foreach ($changes as [$op, $table, $value]) {
+        if ($op === 'del' && ($table !== 'items' || q('SELECT 1 FROM moves WHERE item = ? LIMIT 1', [$value])->fetchColumn())) {
+            throw new BadInput('Stock entries are cancelled, not deleted');
+        }
+    }
+    if (q('SELECT 1 FROM challans WHERE no > 0 GROUP BY `date`, no HAVING COUNT(*) > 1 LIMIT 1')->fetchColumn()) {
+        throw new BadInput('That challan number was just used on another device. Please enter it again');
+    }
+    $short = q("SELECT i.name FROM (
+            SELECT c.`to` AS place, m.item, m.qty FROM moves m JOIN challans c ON c.id = m.challan WHERE c.off = 0 AND c.`to` <> ''
+            UNION ALL
+            SELECT c.`from`, m.item, -m.qty FROM moves m JOIN challans c ON c.id = m.challan WHERE c.off = 0 AND c.`from` <> ''
+        ) s JOIN items i ON i.id = s.item GROUP BY s.place, s.item, i.name HAVING SUM(s.qty) < 0 LIMIT 1")->fetchColumn();
+    if ($short !== false) {
+        throw new BadInput("There is not enough stock of $short");
     }
 }
 
