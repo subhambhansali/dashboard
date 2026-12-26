@@ -158,3 +158,4 @@ dialog[open]{display:flex;flex-direction:column}dialog .x{order:-1;position:stic
 .plus{width:var(--tap);padding:0;font-size:24px;font-weight:700;line-height:1}
 /* a thick line where the month changes */
 .hs tbody tr.mo{border-top:4px solid var(--ink)}
+.sh h2 label{font:inherit;display:inline}

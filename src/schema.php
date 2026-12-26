@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 const WS = ['personal', 'business'];
 
@@ -37,6 +37,8 @@ const TABLES = [
     // GST returns. filed is empty until it is filed; filing a repeating one adds the next.
     'returns' => ['name' => 'str:40', 'month' => 'month', 'due' => 'date', 'day' => 'int', 'every' => 'str:5', 'remind' => 'int', 'filed' => 'date',
         'amount' => 'num', 'ref' => 'str:60', 'note' => 'str:1000'],
+    // Free notes kept on a screen; the id is the screen's name.
+    'memos' => ['text' => 'str:5000'],
     // Stock. A challan has one move per item; stock in hand is always the sum of the moves.
     'items' => ['name' => 'str:120', 'pkts' => 'int', 'kg' => 'num'], // packets and kg in one bag, 0 while not known
     'challans' => ['type' => ['received', 'sent', 'transfer', 'opening', 'count'], 'no' => 'int', 'date' => 'date', 'from' => GODOWNS,
@@ -110,6 +112,14 @@ function install(): void
     }
     if ($from > 0 && $from < 8) {
         q("UPDATE meters SET name = '1ST FLOOR' WHERE name = '1ST'");
+    }
+    if ($from > 0 && $from < 14) {
+        // The list had moved on to January 2027 before the December 2026 returns were filed.
+        foreach (['GSTR-1' => 11, 'GSTR-3B' => 20] as $name => $day) {
+            if (!q("SELECT 1 FROM returns WHERE name = ? AND month = '2026-12' LIMIT 1", [$name])->fetchColumn()) {
+                q("UPDATE returns SET month = '2026-12', due = ? WHERE name = ? AND month = '2027-01' AND filed IS NULL", ["2027-01-$day", $name]);
+            }
+        }
     }
     set_setting('schema', (string)SCHEMA_VERSION);
 }

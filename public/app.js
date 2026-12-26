@@ -31,7 +31,7 @@ VIEWS.all=VIEWS.business;
 const SCOPES=[['all','Overall'],['personal','Personal'],['business','Business']],SIDES=SCOPES.slice(1);
 
 /* ---- saving: the page changes S, then sync() sends whatever differs from the last saved copy ---- */
-const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills','returns','items','challans','moves'],SETTINGS=['lowBal','lowDays','cover'];
+const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills','returns','memos','items','challans','moves'],SETTINGS=['lowBal','lowDays','cover'];
 const csrf=$('state').dataset.csrf;
 let S=JSON.parse($('state').textContent),saved=copy(S),sending=false;
 function copy(s){const m={};for(const t of TABLES)m[t]=new Map(s[t].map(r=>[r.id,JSON.stringify(r)]));for(const k of SETTINGS)m[k]=s[k];return m}
@@ -205,7 +205,8 @@ gst(){
  const P=S.returns.filter(r=>!r.filed).sort((a,b)=>a.due<b.due?-1:1),D=S.returns.filter(r=>r.filed).sort((a,b)=>a.filed<b.filed?1:a.filed>b.filed?-1:0);
  return`<div class="top"><h1>GST</h1>${btn('add','ret','Add return','go')}</div>
  <div class="two"><section><h2 style="margin-bottom:12px">Returns to file</h2>${P.map(retRow).join('')||none('No returns to file.')}${S.returns.length?'':`<p class="m" style="margin-bottom:10px">File every month? This adds GSTR-1, due on the 11th, and GSTR-3B, due on the 20th. You can change the dates.</p>${btn('gststart','','Add monthly GSTR-1 and GSTR-3B')}`}</section>
- <section><h2 style="margin-bottom:12px">GST calculator</h2><div class="f"><label>Amount (₹)<input id="ga" inputmode="decimal" autocomplete="off" value="${e(ui.ga)}"></label><label>GST rate<select id="gr">${opts(GRATE.map(r=>[r,r+'%']),ui.gr)}</select></label><label>The amount is<select id="gm">${opts([['add','Without GST'],['in','With GST included']],ui.gm)}</select></label></div><div id="go" role="status">${gstOut()}</div></section></div>
+ <section><div class="sh"><h2><label for="memo_gst">Notes to remember</label></h2><small id="ms" role="status"></small></div><textarea id="memo_gst" rows="5" maxlength="5000" placeholder="Type here. It is saved by itself.">${e(S.memos.find(m=>m.id==='gst')?.text)}</textarea>
+ <h2 style="margin:26px 0 12px;border-top:3px solid;padding-top:14px">GST calculator</h2><div class="f"><label>Amount (₹)<input id="ga" inputmode="decimal" autocomplete="off" value="${e(ui.ga)}"></label><label>GST rate<select id="gr">${opts(GRATE.map(r=>[r,r+'%']),ui.gr)}</select></label><label>The amount is<select id="gm">${opts([['add','Without GST'],['in','With GST included']],ui.gm)}</select></label></div><div id="go" role="status">${gstOut()}</div></section></div>
  <section><h2 style="margin-bottom:12px">Filed</h2>${D.map(retRow).join('')||none('Nothing filed yet.')}</section>`},
 stock(){return stockView()},
 consignment(){
@@ -482,8 +483,11 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  const F=[...document.querySelectorAll('[data-meter]')].map(x=>x.dataset.meter),nx=F[F.indexOf(id)+1];delete ui.draft[id];
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
-$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='ga'){ui.ga=v;$('go').innerHTML=gstOut()}else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(i==='sz'){zero=ev.target.checked?'yes':'no';try{localStorage.setItem('stock-zero',zero)}catch{}render()}if(['month','cat','bst','gr','gm','sg','ct'].includes(i)){ui[i]=v;render()}});
+/* notes save themselves a moment after typing stops */
+let memoT;async function saveMemo(){clearTimeout(memoT);await sync();if($('ms'))$('ms').textContent=changes().out.length?'Not saved yet':'Saved'}
+function typeMemo(id,text){let m=S.memos.find(x=>x.id===id);if(!m)S.memos.push(m={id,text:''});m.text=text;if(undo){undo=null;$('toast').hidden=true}$('ms').textContent='';clearTimeout(memoT);memoT=setTimeout(saveMemo,700)}
+$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('memo_'))return typeMemo(i.slice(5),v);if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='ga'){ui.ga=v;$('go').innerHTML=gstOut()}else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('memo_'))saveMemo();if(i==='sz'){zero=ev.target.checked?'yes':'no';try{localStorage.setItem('stock-zero',zero)}catch{}render()}if(['month','cat','bst','gr','gm','sg','ct'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
 function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');
