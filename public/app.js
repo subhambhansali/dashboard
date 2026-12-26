@@ -18,18 +18,20 @@ const r2=n=>Math.round(n*100)/100;
 const CATS={personal:['Groceries','Fuel','Food','Household','Medical','Shopping','Travel','Bills','Other'],business:['Freight','Packing','Labour','Office','Fuel','Travel','Bills','Other']};
 /* 'all' is the Overall view. Nothing is ever saved under it: every record stays personal or business. */
 CATS.all=[...new Set([...CATS.personal,...CATS.business].filter(c=>c!=='Bills'&&c!=='Other')),'Bills','Other'];
-const BTYPE=['Electricity','Mobile','Insurance','Loan','GMC','Gas booking','Transport','Other'];
+const BTYPE=['Electricity','Mobile','Insurance','GMC','Gas booking','Transport','Other'];
+const RTYPE=['GSTR-1','GSTR-3B','IFF','PMT-06','CMP-08','GSTR-4','GSTR-9','GSTR-9C','Other'],REVERY=[['m1','Every month'],['m3','Every 3 months'],['m12','Every year'],['0','One time']];
+const GRATE=[5,18,40,3,0.25,12,28];
 const EVERY=[['m1','Every month'],['m2','Every 2 months'],['m3','Every 3 months'],['m6','Every 6 months'],['m12','Every year'],['d30','Every 30 days'],['d45','Every 45 days'],['0','One time']];
 const REM=[['0','On the due date'],['1','1 day before'],['3','3 days before'],['7','7 days before'],['15','15 days before'],['30','30 days before']];
 const ST=['Pending','Received','Sent to party','Delivered'];
-const VIEWS={business:[['today','Today'],['consignment','Consignment'],['stock','Stock'],['bills','Bills'],['power','Electricity'],['cash','Cash'],['bank','Bank'],['todo','To do']]};
-VIEWS.personal=VIEWS.business.filter(v=>v[0]!=='consignment'&&v[0]!=='stock');
+const VIEWS={business:[['today','Today'],['consignment','Consignment'],['stock','Stock'],['bills','Bills'],['gst','GST'],['power','Electricity'],['cash','Cash'],['bank','Bank'],['loan','Loan'],['todo','To do']]};
+VIEWS.personal=VIEWS.business.filter(v=>!['consignment','stock','gst'].includes(v[0]));
 const OLD={bilty:'consignment',money:'cash'}; // earlier addresses, so saved links still open
 VIEWS.all=VIEWS.business;
 const SCOPES=[['all','Overall'],['personal','Personal'],['business','Business']],SIDES=SCOPES.slice(1);
 
 /* ---- saving: the page changes S, then sync() sends whatever differs from the last saved copy ---- */
-const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills','items','challans','moves'],SETTINGS=['lowBal','lowDays','cover'];
+const TABLES=['accounts','txns','bills','todos','bilties','meters','mlog','mbills','returns','lent','lentback','items','challans','moves'],SETTINGS=['lowBal','lowDays','cover'];
 const csrf=$('state').dataset.csrf;
 let S=JSON.parse($('state').textContent),saved=copy(S),sending=false;
 function copy(s){const m={};for(const t of TABLES)m[t]=new Map(s[t].map(r=>[r.id,JSON.stringify(r)]));for(const k of SETTINGS)m[k]=s[k];return m}
@@ -57,7 +59,7 @@ addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
 addEventListener('online',()=>sync());
 
-let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',sg:'all',sq:'',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
+let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',sg:'all',sq:'',ga:'',gr:'18',gm:'add',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
 const has=w=>ws==='all'||w===ws;
 const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
 const home=()=>ws==='all'?'personal':ws;
@@ -113,7 +115,7 @@ function emis(b){const r=b.rate/1200,P=b.outstanding,E=b.amount;if(!P||!E)return
 function pay(b,amount,account,date){
  const interest=b.type==='Loan'?r2(b.outstanding*b.rate/1200):0,principal=b.type==='Loan'?Math.min(b.outstanding,Math.max(0,r2(amount-interest))):0;
  const prev=b.due;b.outstanding=r2(b.outstanding-principal);
- if(b.every==='0'||(principal&&!b.outstanding))b.done=true;else b.due=nextDue(b);
+ if(!b.outstanding&&(principal||b.every==='0'))b.done=true;else b.due=nextDue(b); // a one-time loan stays open until it is all paid
  S.txns.push({id:uid(),date,kind:'expense',amount,category:'Bills',account,to:'',note:b.name,bill:b.id,prev,next:b.due,principal})}
 function dropTxn(id){S.mlog=S.mlog.filter(x=>x.txn!==id);const t=S.txns.find(x=>x.id===id),b=t.bill&&S.bills.find(x=>x.id===t.bill);
  if(b){b.outstanding=r2(b.outstanding+(t.principal||0));if(b.due===t.next){b.due=t.prev;b.done=false}}
@@ -129,7 +131,17 @@ function quick(t){
  return{amount,date,account:a.id,category:CATS[w].find(c=>K[c]?.test(t))||'Other',note:rest.replace(/\s+/g,' ').trim()}}
 
 /* ---- screens ---- */
-const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed('bill',b.id,b.name)}<br><small>${mark(b.ws)}${nice(b.due)}, ${every(b.every).toLowerCase()}${b.type==='Loan'&&b.outstanding?`. ${rs(b.outstanding)} left${emis(b)?`, about ${emis(b)} EMIs`:''}`:''}</small></div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
+const memo=t=>t?`<p class="memo">${e(t)}</p>`:'';
+const monthName=m=>dt(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+const retRow=r=>`<div class="row${late(r.filed?'':r.due)}">${r.filed?'<div class="n">✓<span>filed</span></div>':cnt(r.due)}<div>${ed('ret',r.id,r.name)}<br><small>For ${monthName(r.month)}, ${r.filed?`filed ${nice(r.filed)}${r.ref?`, ARN ${e(r.ref)}`:''}`:`due ${nice(r.due)}`}</small>${memo(r.note)}</div><div class="end">${r.filed?(r.amount?rs(r.amount):''):btn('file',r.id,'Mark filed')}</div></div>`;
+/* money given: interest is simple, on what is left of the amount, and whatever comes back pays interest first.
+   src/reminders.php has the same sum; change both together */
+const backs=id=>S.lentback.filter(x=>x.lent===id).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+function lentNow(l,on=today(),B=backs(l.id)){let P=l.amount,I=0,from=l.date;const back=sum(B);
+ for(const x of[...B,{date:on,amount:0}]){I+=P*l.rate/100*Math.max(0,days(from,x.date))/365;if(x.date>from)from=x.date;const i=Math.min(I,x.amount);I-=i;P=Math.max(0,P-(x.amount-i));if(P+I<1)return{interest:0,left:0,back}}
+ return{interest:r2(I),left:r2(P+I),back}}
+const lentRow=l=>{const x=lentNow(l),over=x.left&&l.due&&l.due<today();return`<div class="row pl${x.left?'':' done'}"><div>${ed('lent',l.id,l.name)}<br><small>${mark(l.ws)}${rs(l.amount)} given ${nice(l.date)}${l.rate?`, ${l.rate}% a year`:''}${x.back?`. ${rs(x.back)} came back`:''}${x.interest?`. Interest due ${rs(x.interest)}`:''}${l.due&&x.left?`. ${over?'<span class="err">':''}To return by ${nice(l.due)}${over?'</span>':''}`:''}</small>${memo(l.note)}</div><div class="end">${x.left?rs(x.left)+btn('back',l.id,'Received'):'All back'}</div></div>`};
+const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed(b.type==='Loan'?'loan':'bill',b.id,b.name)}<br><small>${mark(b.ws)}${nice(b.due)}, ${every(b.every).toLowerCase()}${b.type==='Loan'&&b.outstanding?`. ${rs(b.outstanding)} left${b.every!=='0'&&emis(b)?`, about ${emis(b)} EMIs`:''}`:''}</small>${memo(b.note)}</div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
 const todoRow=t=>`<div class="row td${t.done?' done':''}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}</div></div>`;
 const biltyRow=b=>{const i=ST.indexOf(b.status);return`<div class="row pl"><div>${ed('bilty',b.id,`${b.party}, ${b.from} to ${b.to}`)}<br><small>${e(b.lr||'LR number awaited')} · ${e(b.transporter)} · ${e(b.invoice)} · ${e(b.packages)} pkgs · ${nice(b.date)}<br>Freight ${rs(b.freight)}, ${e(b.terms.toLowerCase())}</small></div><div class="end"><span class="tag${i?'':' r'}">${e(b.status)}</span>${i<3?btn('step',b.id,'Mark '+ST[i+1].toLowerCase()):''}</div></div>`};
 const txRow=(t,here)=>{const inn=t.kind==='income'||(t.kind==='adjust'&&t.amount>0),tr=t.kind==='transfer',from=tr&&here(acc(t.account)),into=tr&&here(acc(t.to));return`<div class="row pl"><div>${ed('txn',t.id,t.note||t.category||(t.kind==='transfer'?'Transfer':t.kind==='income'?'Money in':'Entry'))}<br><small>${mark(wsOf(t))}${nice(t.date)} · ${tr?`${e(acc(t.account).name)} to ${e(acc(t.to)?.name)}`:`${e(t.kind==='adjust'?'Balance correction':t.kind==='income'?'Money in':t.category)} · ${e(acc(t.account).name)}`}</small></div><div class="end">${tr?(from===into?'':into?'+':'−'):inn?'+':'−'}${rs(Math.abs(t.amount))}</div></div>`};
@@ -165,18 +177,20 @@ function book(kind,title){
 
 const V={
 today(){
- const T=today(),items=mine('bills').filter(b=>!b.done&&days(T,b.due)<=30).map(b=>({d:b.due,h:billRow(b)}));
+ const T=today(),items=mine('bills').filter(b=>!b.done&&days(T,b.due)<=30).map(b=>({d:b.due,h:billRow(b)})),R=ws==='personal'?[]:S.returns.filter(r=>!r.filed);
+ for(const r of R)if(days(T,r.due)<=30)items.push({d:r.due,h:retRow(r)});
+ for(const l of mine('lent'))if(l.due&&days(T,l.due)<=30){const x=lentNow(l);if(x.left)items.push({d:l.due,h:`<div class="row${late(l.due)}">${cnt(l.due)}<div>${ed('lent',l.id,'Collect from '+l.name)}<br><small>${mark(l.ws)}Money given</small></div><div class="end">${rs(x.left)}${btn('back',l.id,'Received')}</div></div>`})}
  {const Q=mine('meters').filter(m=>!m.off).map(meter),c=Q.filter(x=>x.st==='none'||x.st==='old').length;
   Q.filter(x=>x.st==='now').forEach(x=>items.push({d:T,h:`<div class="row late"><div class="n">${x.left??'!'}<span>${x.left===null?'low':x.left===1?'day left':'days left'}</span></div><div>${ed('meter',x.m.id,'Recharge '+x.m.name)}<br><small>${mark(x.m.ws)}Electricity ${e(x.m.no)}</small></div><div class="end">${rs(x.est??x.bal)}${btn('recharge',x.m.id,'Recharge')}</div></div>`}));
   if(c)items.push({d:T,h:`<div class="row"><div class="n">${c}<span>${c===1?'meter':'meters'}</span></div><div><b>Check electricity balance</b><br><small>No balance in the last 3 days</small></div><div class="end">${btn('go','power','Open')}</div></div>`})}
  items.sort((a,b)=>a.d<b.d?-1:1);
- const pend=mine('bilties').filter(b=>b.status==='Pending').length,ring=mine('bills').filter(b=>!b.done&&days(T,b.due)<=+b.remind);
- return`<div class="top"><div><h1>Today</h1><p class="m" style="margin-top:8px">${ring.length?`Reminders today: ${ring.map(b=>e(b.name)).join(', ')}`:'No bill reminders today'}</p></div></div>
+ const pend=mine('bilties').filter(b=>b.status==='Pending').length,ring=[...mine('bills').filter(b=>!b.done),...R].filter(b=>days(T,b.due)<=+b.remind);
+ return`<div class="top"><div><h1>Today</h1><p class="m" style="margin-top:8px">${ring.length?`Reminders today: ${ring.map(b=>e(b.name)).join(', ')}`:'No reminders today'}</p></div></div>
  ${ws==='all'?glance():''}<div class="two"><section><div class="sh"><h2>Next 30 days</h2>${btn('add','bill','Add bill')}</div>${items.map(x=>x.h).join('')||none('Nothing due. Add a bill and it appears here.')}</section>
  <div><section><h2>Add an expense</h2><p class="m" style="margin:4px 0 8px">Type it the way you say it</p>${ws==='all'?`<div class="seg small" role="group" aria-label="Expense for" style="--n:2;--i:${ui.side==='business'?1:0}"><i></i>${SIDES.map(([w,l])=>`<button data-act="side" data-id="${w}" aria-pressed="${ui.side===w}">${l}</button>`).join('')}</div>`:''}<form class="quick" id="qf"><input id="qi" aria-label="Quick expense" autocomplete="off" placeholder="${(ws==='all'?ui.side:ws)==='personal'?'450 petrol cash':'2800 tempo cash'}" value="${e(ui.quick)}"><button class="go">Add</button></form><p class="m" id="qp" style="margin-top:8px;min-height:1.5em"></p></section>
  <section><h2>Cash and bank</h2><div class="big">${rs(total(mine('accounts')))}</div>${accList()}</section>
  ${ws!=='personal'?`<section><div class="sh"><h2>Consignments awaited</h2><button data-act="go" data-id="consignment">Open list</button></div><div class="big">${pend}</div></section>`:''}</div></div>`},
-bills(){const B=mine('bills').sort((a,b)=>a.done-b.done||(a.due<b.due?-1:1)),m=today().slice(0,7),D=B.filter(b=>!b.done&&b.due.slice(0,7)<=m);
+bills(){const B=mine('bills').filter(b=>b.type!=='Loan').sort((a,b)=>a.done-b.done||(a.due<b.due?-1:1)),m=today().slice(0,7),D=B.filter(b=>!b.done&&b.due.slice(0,7)<=m);
  return`<div class="top"><div><h1>Bills and renewals</h1><p class="m" style="margin-top:8px">${rs(sum(D))} still to pay by the end of this month${ws==='all'?`: personal ${rs(sum(D.filter(b=>b.ws==='personal')))}, business ${rs(sum(D.filter(b=>b.ws==='business')))}`:''}</p></div>${btn('add','bill','Add bill','go')}</div><section>${B.map(billRow).join('')||none('No bills yet. Add one with its due date and how often it repeats.')}</section>`},
 cash(){return book('cash','Cash')},
 bank(){return book('bank','Bank')},
@@ -196,6 +210,16 @@ power(){
  return`<div class="top"><div><h1>Electricity</h1><p style="margin-top:8px">${n('now')} to recharge, ${n('none')+n('old')} to check, ${n('ok')} with enough balance</p>${Q.some(x=>x.want)?`<p class="m">Adding ${rs(Q.reduce((a,x)=>a+x.want,0))} in total would keep these meters going for ${e(S.cover)} days. Update old balances first.</p>`:''}</div>${btn('add','meter','Add meter')}</div>
  <section class="ml">${Q.length?`<div class="mh" aria-hidden="true">${H.map(h=>`<span>${h}</span>`).join('')}</div>`:''}${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
  `},
+gst(){
+ const P=S.returns.filter(r=>!r.filed).sort((a,b)=>a.due<b.due?-1:1),D=S.returns.filter(r=>r.filed).sort((a,b)=>a.filed<b.filed?1:a.filed>b.filed?-1:0);
+ return`<div class="top"><h1>GST</h1>${btn('add','ret','Add return','go')}</div>
+ <div class="two"><section><h2 style="margin-bottom:12px">Returns to file</h2>${P.map(retRow).join('')||none('No returns to file.')}${S.returns.length?'':`<p class="m" style="margin-bottom:10px">File every month? This adds GSTR-1, due on the 11th, and GSTR-3B, due on the 20th. You can change the dates.</p>${btn('gststart','','Add monthly GSTR-1 and GSTR-3B')}`}</section>
+ <section><h2 style="margin-bottom:12px">GST calculator</h2><div class="f"><label>Amount (₹)<input id="ga" inputmode="decimal" autocomplete="off" value="${e(ui.ga)}"></label><label>GST rate<select id="gr">${opts(GRATE.map(r=>[r,r+'%']),ui.gr)}</select></label><label>The amount is<select id="gm">${opts([['add','Without GST'],['in','With GST included']],ui.gm)}</select></label></div><div id="go" role="status">${gstOut()}</div></section></div>
+ <section><h2 style="margin-bottom:12px">Filed</h2>${D.map(retRow).join('')||none('Nothing filed yet.')}</section>`},
+loan(){
+ const B=mine('bills').filter(b=>b.type==='Loan').sort((a,b)=>a.done-b.done||(a.due<b.due?-1:1)),L=mine('lent').map(l=>({l,x:lentNow(l)})).sort((a,b)=>!a.x.left-!b.x.left||(a.l.due||'9').localeCompare(b.l.due||'9')),owe=B.filter(b=>!b.done).reduce((n,b)=>n+b.outstanding,0),get=L.reduce((n,a)=>n+a.x.left,0);
+ return`<div class="top"><h1>Loans</h1><div class="btns">${btn('add','loan','Add loan taken','go')}${btn('add','lent','Add money given')}</div></div>
+ <section><div class="cols"><div><h2>Loans taken</h2><div class="big">${rs(r2(owe))}</div><p class="m" style="margin-bottom:12px">Balance left to pay</p>${B.map(billRow).join('')||none('No loans taken.')}</div><div><h2>Money given</h2><div class="big">${rs(r2(get))}</div><p class="m" style="margin-bottom:12px">Still to come back, with interest up to today</p>${L.map(a=>lentRow(a.l)).join('')||none('No money given.')}</div></div></section>`},
 stock(){return stockView()},
 consignment(){
  const q=ui.bq.toLowerCase(),B=mine('bilties').filter(b=>(ui.bst==='All'||(ui.bst==='Open'?b.status!=='Delivered':b.status===ui.bst))&&(!q||[b.lr,b.party,b.transporter,b.invoice,b.from,b.to].join(' ').toLowerCase().includes(q))).sort((a,b)=>ST.indexOf(a.status)-ST.indexOf(b.status)||(a.date<b.date?-1:1)),n=mine('bilties').filter(b=>b.status==='Pending').length;
@@ -212,6 +236,9 @@ function render(){
  $('nav').innerHTML=VIEWS[ws].map(([k,l])=>`<a href="#${ws}-${k}"${k===view?' aria-current="page"':''}>${l}</a>`).join('');
  $('main').innerHTML=V[view]();for(const x of document.querySelectorAll('.big'))x.style.setProperty('--c',Math.max(8,x.textContent.length));preview();
  const el=f&&$('main').contains($(f))&&$(f);if(el){el.focus();try{el.setSelectionRange(ss,ss)}catch{}}}
+function gstOut(){const raw=ui.ga.replace(/[₹,\s]/g,''),a=Number(raw),r=+ui.gr;if(!raw)return'<p class="m">Type an amount to see the GST.</p>';if(!isFinite(a)||a<0)return'<p class="err">Type the amount as a number, for example 1500</p>';
+ const base=ui.gm==='in'?r2(a/(1+r/100)):r2(a),tax=ui.gm==='in'?r2(a-base):r2(a*r/100),c=r2(tax/2),l=(k,v,b)=>`<div class="row pl"><span>${k}</span><span class="end">${b?`<b>${rs(v)}</b>`:rs(v)}</span></div>`;
+ return l('Without GST',base)+l(`GST ${r}%`,tax)+l('With GST',r2(base+tax),1)+`<p class="m">Same state: CGST ${rs(c)} and SGST ${rs(r2(tax-c))}. Another state: IGST ${rs(tax)}.</p>`}
 function preview(){const i=$('qi');if(!i)return;const x=quick(i.value);$('qp').textContent=!i.value?'':x?`${rs(x.amount)}, ${x.category}, from ${acc(x.account).name}${x.date===today()?'':', yesterday'}`:'Include an amount, for example 450'}
 const LAST='dash-view';
 function route(){let last='';try{last=localStorage.getItem(LAST)||''}catch{}
@@ -226,7 +253,12 @@ function pair(){const A=mine('accounts'),a=A.find(x=>kindOf(x)===view)||A[0];ret
 const F={
 item:{t:'item',k:'items',f:()=>[['name','Item name and size','text',0,1],['pkts','Packets in one bag, 0 if not known yet','number'],['kg','Kg in one bag, 0 if not known yet','number']],d:()=>({name:'',pkts:0,kg:0})},
 count:{f:()=>[['godown','Godown','select',GOD.map(g=>[g[0],g[1]])],['actual','Bags actually there','number',0,1],['note','Reason, optional','text']],d:()=>({godown:ui.sg==='all'?'main':ui.sg,actual:'',note:''})},
-bill:{t:'bill',k:'bills',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',BTYPE],['amount','Amount (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Consumer, policy or loan number','text'],['outstanding','Loan balance left (₹)','number'],['rate','Loan interest, % a year','number']],d:()=>({type:'Other',due:today(),every:'m1',remind:3,outstanding:0,rate:0,done:false,ws:home()})},
+bill:{t:'bill',k:'bills',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',BTYPE],['amount','Amount (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Consumer or policy number','text']],d:()=>({type:'Other',due:today(),every:'m1',remind:3,outstanding:0,rate:0,done:false,note:'',ws:home()})},
+loan:{t:'loan taken',k:'bills',f:()=>[['name','Lender or loan name','text',0,1],...side(),['outstanding','Loan balance left (₹)','number',0,1],['rate','Interest, % a year','number'],['amount','EMI or next payment (₹)','number',0,1],['due','Next due date','date',0,1],['every','Repeats','select',EVERY],['remind','Start reminding','select',REM],['ref','Loan number','text'],['note','Notes','area']],d:()=>({type:'Loan',outstanding:'',rate:0,due:today(),every:'m1',remind:3,ref:'',note:'',done:false,ws:home()})},
+lent:{t:'money given',k:'lent',f:()=>[['name','Given to','text',0,1],...side(),['amount','Amount (₹)','number',0,1],['date','Date given','date',0,1],['rate','Interest, % a year, 0 for none','number'],['due','To return by, optional','date'],['note','Notes','area']],d:()=>({date:today(),rate:0,due:'',note:'',ws:home()})},
+back:{f:()=>[['amount','Amount received (₹)','number',0,1],['date','Date received','date',0,1]]},
+ret:{t:'GST return',k:'returns',f:()=>{const r=open?.id&&S.returns.find(x=>x.id===open.id);return[['name','Return','select',RTYPE],['month','For the month, or last month of the period','month',0,1],['due','Due date','date',0,1],...(r?[['day','Usual due day, for the next ones','number',0,1]]:[]),['every','Repeats','select',REVERY],['remind','Start reminding','select',REM],...(r?.filed?[['filed','Filed on','date'],['amount','Tax paid (₹)','number'],['ref','ARN','text']]:[]),['note','Notes','area']]},d:()=>({name:'GSTR-1',month:addM(today().slice(0,8)+'01',-1).slice(0,7),due:'',every:'m1',remind:3,filed:'',amount:0,ref:'',note:''})},
+file:{f:()=>[['filed','Filed on','date',0,1],['amount','Tax paid (₹), if any','number'],['ref','ARN, optional','text'],['note','Notes','area']]},
 txn:{t:'entry',k:'txns',f:()=>[['kind','Kind','select',[['expense','Expense'],['income','Money in'],['transfer','Transfer between accounts']]],['amount','Amount (₹)','number',0,1],['account','Account','select',accs(1)],['to','Transfer to','select',accs(1)],['category','Category','select',CATS.all],['date','Date','date',0,1],['note','Note','text']],d:()=>({kind:'expense',...pair(),date:today(),category:CATS[home()][0]})},
 account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number']],d:()=>({type:view==='cash'?'Cash':'Bank',opening:0,ws:home()})},
 todo:{t:'to-do',k:'todos',f:()=>[['text','What needs doing','text',0,1],...side()],d:()=>({list:'General',done:false,ws:home()})},
@@ -240,18 +272,20 @@ const monthDays=k=>new Date(+k.slice(0,4),+k.slice(5),0).getDate();
 function form(type,id,vals){
  const c=F[type],rec=id&&c.k?S[c.k].find(x=>x.id===id):null;if(id&&c.k&&!rec)return;
  const lock=type==='txn'&&rec&&(rec.bill||rec.meter||rec.kind==='adjust');
- const b=type==='pay'&&S.bills.find(x=>x.id===id),a=type==='fix'&&acc(id);
+ const b=type==='pay'&&S.bills.find(x=>x.id===id),a=type==='fix'&&acc(id),lx=type==='back'&&S.lent.find(x=>x.id===id),rx=type==='file'&&S.returns.find(x=>x.id===id);
  const mr=type==='recharge'&&meter(S.meters.find(x=>x.id===id));
  const lm=addM(today().slice(0,8)+'01',-1).slice(0,7);
- const v=vals||rec||(type==='mbill'?{month:lm,days:monthDays(lm)}:mr?{amount:mr.want||'',account:firstAcc(mr.m.ws),date:today(),inc:mr.rose?'yes':'no'}:b?{amount:b.amount,account:firstAcc(b.ws),date:today()}:a?{amount:bal(id)}:c.d());
+ const v=vals||rec||(lx?{amount:lentNow(lx).left,date:today()}:rx?{...rx,filed:today(),amount:rx.amount||''}:type==='mbill'?{month:lm,days:monthDays(lm)}:mr?{amount:mr.want||'',account:firstAcc(mr.m.ws),date:today(),inc:mr.rose?'yes':'no'}:b?{amount:b.amount,account:firstAcc(b.ws),date:today()}:a?{amount:bal(id)}:c.d());
  open={type,id};
  const bm=type==='mbill'&&S.meters.find(x=>x.id===id);
- const h=type==='count'?`Correct count: ${item(id).name}`:bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
- $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. Removing it also takes it off the meter balance.':rec.bill?'This is a bill payment. Removing it marks that bill unpaid again.':'This is a balance correction. Removing it restores the earlier balance.'}</p>`:c.f().map(([k,l,t,o])=>`<label id="l_${k}">${l}${t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join(''))+
+ const h=lx?`Received from ${lx.name}`:rx?`${rx.name} for ${monthName(rx.month)} filed`:type==='count'?`Correct count: ${item(id).name}`:bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
+ $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. Removing it also takes it off the meter balance.':rec.bill?'This is a bill payment. Removing it marks that bill unpaid again.':'This is a balance correction. Removing it restores the earlier balance.'}</p>`:c.f().map(([k,l,t,o])=>`<label id="l_${k}"${t==='area'?' class="full"':''}>${l}${t==='area'?`<textarea id="f_${k}" rows="3" maxlength="1000">${e(v[k])}</textarea>`:t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join(''))+
  (b&&b.type==='Loan'&&b.outstanding?'<p class="m">The loan balance falls by the amount paid less one month of interest. This is an estimate, so check it with your lender’s statement.</p>':'')+
  (mr?'<p class="m">This records a recharge you have already made. It does not pay APDCL.</p>':'')+
+ (lx?`<p class="m">${lx.rate?'With interest up to today. ':''}Your cash and bank balances do not change. Add an entry there if you need one.</p>`:'')+(rx&&rx.every!=='0'?'<p class="m">The next one is added for you.</p>':'')+
+ (type==='lent'&&id&&backs(id).length?`<div class="full"><b>Received so far</b>${backs(id).reverse().map(x=>`<div class="row pl"><span>${nice(x.date)}</span><span class="end">${rs(x.amount)}<button type="button" class="t" data-act="delback" data-id="${e(x.id)}">Remove</button></span></div>`).join('')}</div>`:'')+
  (type==='meter'&&id&&logs(id).length?`<div class="full"><b>History</b>${logs(id).reverse().slice(0,8).map(x=>`<div class="row pl"><span>${nice(iso(new Date(x.at)))}, ${x.kind==='check'?'balance':'recharge'}</span><span class="end">${rs(x.amount)}<button type="button" class="t" data-act="dellog" data-id="${e(x.id)}">Remove</button></span></div>`).join('')}</div>`:'')+
- `<p class="err" id="fe" role="alert"></p><div class="btns full">${lock?'':`<button class="go">${b?'Mark paid':mr?'Record recharge':'Save'}</button>`}<button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">${lock?'Remove entry':'Delete'}</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
+ `<p class="err" id="fe" role="alert"></p><div class="btns full">${lock?'':`<button class="go">${b?'Mark paid':mr?'Record recharge':rx?'Mark filed':'Save'}</button>`}<button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">${lock?'Remove entry':'Delete'}</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
  shape();if(!$('dlg').open)$('dlg').showModal()}
 /* ---- stock ----
    Every change is a challan with one move per item, and stock is the sum of the moves.
@@ -368,8 +402,7 @@ function fit(el,list){const v=el.value;el.innerHTML=opts(list,list.includes(v)?v
 function shape(){
  if(open.type==='challan')return hints();
  if($('f_category'))fit($('f_category'),CATS[acc($('f_account').value)?.ws||home()]);
- if(open.type==='txn'&&$('f_kind')){const k=$('f_kind').value;$('l_to').hidden=k!=='transfer';$('l_category').hidden=k!=='expense';$('l_to').style.display=k==='transfer'?'':'none';$('l_category').style.display=k==='expense'?'':'none'}
- if(open.type==='bill'){const on=$('f_type').value==='Loan';for(const k of['outstanding','rate'])$('l_'+k).style.display=on?'':'none'}}
+ if(open.type==='txn'&&$('f_kind')){const k=$('f_kind').value;$('l_to').hidden=k!=='transfer';$('l_category').hidden=k!=='expense';$('l_to').style.display=k==='transfer'?'':'none';$('l_category').style.display=k==='expense'?'':'none'}}
 function read(){const o={};for(const[k,,t]of F[open.type].f()){const el=$('f_'+k);if(el)o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
 $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(open.type==='challan')return saveChallan();
  const{type,id}=open,c=F[type],noClose=type==='mbill'&&$('f_close').value==='',o=read(),err=m=>$('fe').textContent=m;
@@ -382,7 +415,16 @@ $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(o
  if(type==='count'&&o.actual%1)return err('Type whole bags.');
  if(type==='mbill'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(!(o.days>=1&&o.days<=100)||o.days%1)return err('Number of days should be a whole number from 1 to 100.')}
  if(type==='meter'){if(o.prio%1)return err('Priority should be a whole number.');o.no=o.no.replace(/[\s-]/g,'');if(!/^\d{1,12}$/.test(o.no))return err('The consumer number should have up to 12 digits.');o.no=o.no.padStart(12,'0');if(S.meters.some(x=>x.no===o.no&&x.id!==id))return err('This number is already on the list.')}
- if(type==='bill'){o.remind=+o.remind;o.day=dt(o.due).getDate();const old=S.bills.find(x=>x.id===id);if(old){if(old.due===o.due)o.day=old.day;else o.done=false}}
+ if(type==='loan'&&!id&&!(o.outstanding>0))return err('Type the loan balance left.');
+ if(type==='bill'||type==='loan'){o.remind=+o.remind;o.day=dt(o.due).getDate();const old=S.bills.find(x=>x.id===id);if(old){if(old.due===o.due)o.day=old.day;else o.done=false}}
+ if(type==='lent'){if(!(o.amount>0))return err('Enter an amount above zero.');if(o.date>today())return err('Choose a date given, today or earlier.');if(o.due&&o.due<o.date)return err('The return date is before the date given.');if(id&&backs(id).some(x=>x.date<o.date))return err('Money came back before that date.')}
+ if(type==='back'){const l=S.lent.find(x=>x.id===id);if(!(o.amount>0))return err('Enter an amount above zero.');if(o.date>today()||o.date<l.date)return err(`Choose a date from ${nice(l.date)} to today.`);
+  const left=lentNow(l).left;if(o.amount>left+1)return err(`Only ${rs(left)} is still to come back.`);close();return commit('Received '+rs(o.amount),()=>S.lentback.push({id:uid(),lent:id,date:o.date,amount:o.amount}))}
+ if(type==='ret'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(S.returns.some(x=>x.id!==id&&x.name===o.name&&x.month===o.month&&o.name!=='Other'))return err('This return is already on the list.');
+  o.remind=+o.remind;if(!id)o.day=dt(o.due).getDate();else if(!(o.day>=1&&o.day<=31)||o.day%1)return err('The usual due day should be from 1 to 31.')}
+ if((type==='ret'||type==='file')&&o.filed>today())return err('Choose a filing date, today or earlier.');
+ if(type==='file'){const r=S.returns.find(x=>x.id===id);close();return commit(r.name+' filed',()=>{Object.assign(r,o);if(r.every==='0')return;const n=+r.every.slice(1),month=addM(r.month+'-01',n).slice(0,7);
+  if(!S.returns.some(x=>x.name===r.name&&x.month===month))S.returns.push({...r,id:uid(),month,due:addM(r.due,n,r.day),filed:'',amount:0,ref:'',note:''})})}
  close();
  if(type==='recharge'){const x=meter(S.meters.find(m=>m.id===id)),t=uid();let at=o.date===today()?Date.now():dt(o.date).getTime()+432e5;if(x.last)at=o.inc==='yes'?Math.min(at,x.last.at-1):Math.max(at,x.last.at+1);
   return commit('Recharge recorded',()=>{S.txns.push({id:t,date:o.date,kind:'expense',amount:o.amount,category:'Bills',account:o.account,to:'',note:'Electricity recharge, '+x.m.name,meter:id});S.mlog.push({id:uid(),meter:id,at,kind:'recharge',amount:o.amount,txn:t})})}
@@ -402,7 +444,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='edit')form(type,id);
  else if(act==='hist')hist(id);
  else if(act==='mbill')form('mbill',id);
- else if(act==='pay'||act==='fix'||act==='recharge')form(act,id);
+ else if(['pay','fix','recharge','back','file'].includes(act))form(act,id);
+ else if(act==='delback'){close();commit('Removed',()=>S.lentback=S.lentback.filter(x=>x.id!==id))}
+ else if(act==='gststart')commit('Two returns added',()=>{for(const[name,day]of[['GSTR-1',11],['GSTR-3B',20]]){let due=today().slice(0,8)+day;if(due<today())due=addM(due,1);S.returns.push({id:uid(),name,month:addM(due,-1).slice(0,7),due,day,every:'m1',remind:3,filed:'',amount:0,ref:'',note:''})}});
  else if(act==='close')close();
  else if(act==='apdcl'){const ok=copyNow(id);if(b.dataset.box)$(b.dataset.box)?.focus();toast(ok?`Consumer number ${id} copied. Paste it on the APDCL page.`:`Could not copy. The consumer number is ${id}`)}
  else if(act==='copy'){const no=()=>toast('Could not copy. The number is '+id);try{navigator.clipboard.writeText(id).then(()=>toast('Copied '+id),no)}catch{no()}}
@@ -414,7 +458,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='del'){const{type,id}=open;
   if(type==='item'&&S.moves.some(m=>m.item===id))return $('fe').textContent='This item has stock entries, so it cannot be deleted.';
   if(type==='account'&&S.txns.some(t=>t.account===id||t.to===id))return $('fe').textContent='This account has entries, so it cannot be deleted.';
-  close();commit('Deleted',()=>{if(type==='txn')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
+  close();commit('Deleted',()=>{if(type==='txn')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else{if(type==='lent')S.lentback=S.lentback.filter(x=>x.lent!==id);S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)}})}
  else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
  else if(stockAct(act,id,b));
  else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
@@ -425,8 +469,8 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  const F=[...document.querySelectorAll('[data-meter]')].map(x=>x.dataset.meter),nx=F[F.indexOf(id)+1];delete ui.draft[id];
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
-$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','sg','ct'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='ga'){ui.ga=v;$('go').innerHTML=gstOut()}else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(['month','cat','bst','gr','gm','sg','ct'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
 function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');

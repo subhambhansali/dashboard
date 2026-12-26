@@ -70,6 +70,27 @@ function meter_status(array $m, array $log, array $bills, array $settings, int $
     return ['status' => $status, 'now' => $now, 'left' => $left, 'want' => (int)$want, 'age' => $age];
 }
 
+/** What is still to come back on money given, with interest. This follows lentNow() in public/app.js. */
+function lent_due(array $l, array $back, string $today): float
+{
+    $left = $l['amount'];
+    $interest = 0.0;
+    $from = $l['date'];
+    usort($back, fn($a, $b) => strcmp($a['date'], $b['date']));
+    foreach ([...$back, ['date' => $today, 'amount' => 0]] as $x) {
+        $days = (int)(new DateTimeImmutable($from))->diff(new DateTimeImmutable($x['date']))->format('%r%a');
+        $interest += $left * $l['rate'] / 100 * max(0, $days) / 365;
+        $from = max($from, $x['date']);
+        $part = min($interest, $x['amount']);
+        $interest -= $part;
+        $left = max(0, $left - ($x['amount'] - $part));
+        if ($left + $interest < 1) {
+            return 0.0;
+        }
+    }
+    return round($left + $interest, 2);
+}
+
 function rupees(float $n): string
 {
     $whole = (string)(int)round(abs($n));
@@ -93,6 +114,19 @@ function reminder_text(array $s, int $nowMs): ?string
         foreach ($s['bills'] as $b) {
             if ($b['ws'] === $ws && !$b['done'] && $b['due'] !== '' && $until($b['due']) <= $b['remind']) {
                 $lines[] = [$until($b['due']), "{$b['name']}, " . rupees($b['amount']) . ', ' . $when($until($b['due']))];
+            }
+        }
+        foreach ($ws === 'business' ? $s['returns'] : [] as $r) {
+            if ($r['filed'] === '' && $r['due'] !== '' && $until($r['due']) <= $r['remind']) {
+                $lines[] = [$until($r['due']), "File {$r['name']} for " . date('M Y', strtotime($r['month'] . '-01')) . ', ' . $when($until($r['due']))];
+            }
+        }
+        foreach ($s['lent'] as $l) {
+            if ($l['ws'] === $ws && $l['due'] !== '' && $until($l['due']) <= 0) {
+                $left = lent_due($l, array_filter($s['lentback'], fn($x) => $x['lent'] === $l['id']), $today);
+                if ($left > 0) {
+                    $lines[] = [$until($l['due']), "Collect from {$l['name']}, " . rupees($left) . ', ' . $when($until($l['due']))];
+                }
             }
         }
         $check = [];

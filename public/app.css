@@ -131,3 +131,9 @@ dialog label{align-content:end}
 /* compact, so that at least 10 fit on one screen; the tick box stays full size on touch screens */
 .row.td{grid-template-columns:auto minmax(0,1fr);gap:0 12px;padding-block:2px}.td .edit{padding-block:5px}
 @media(pointer:fine){.td .chk{width:26px;height:26px;min-height:26px;font-size:15px}}
+
+/* notes, and the ten sections in two rows on a phone */
+textarea{font:inherit;color:inherit;text-transform:uppercase;width:100%;padding:8px 12px;border:1px solid var(--mute);background:var(--bg);border-radius:0;resize:vertical}
+.memo{font-size:13px;white-space:pre-line;overflow-wrap:anywhere;margin-top:4px}
+@media(pointer:coarse){textarea{font-size:16px}}
+@media(max-width:879px){nav .w:has(a:nth-child(10)){grid-template-columns:repeat(5,auto)}}
