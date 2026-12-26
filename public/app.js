@@ -86,7 +86,11 @@ const recent=m=>billsOf(m).filter(x=>x[3]>0).filter(x=>x[0]>=(m.from||'')).slice
 function season(m){const B=recent(m);if(!B.length)return null;const avg=B.reduce((n,x)=>n+x[2],0)/B.reduce((n,x)=>n+x[3],0),by={};for(const x of B)by[+x[0].slice(5)]=x[2]/x[3];return d=>by[d.getMonth()+1]??avg}
 const MARGIN=1.1;
 function peak(m){const B=recent(m);let p=null;if(B.length===1){const c=B[0][2]/B[0][3]*61;return{one:1,c,a:B[0][0],want:Math.ceil(c*MARGIN/100)*100}}for(let i=1;i<B.length;i++){const c=B[i-1][2]+B[i][2];if(!p||c>p.c)p={c,a:B[i-1][0],b:B[i][0]}}return p&&{...p,want:Math.ceil(p.c*MARGIN/100)*100}}
-const APDCL='https://www.apdcl.org/website/SmartPrepaidBalance';
+const APDCL='https://www.apdcl.org/website/SmartPrepaidBalance',APDCL_PAY='https://www.apdcl.org/website/RechargePrepaid';
+/* a link to an APDCL page. Browsers do not let one site fill in another, so the click copies the number for pasting. */
+const apdcl=(url,x,label,c='')=>`<a class="b ${c}" href="${url}" target="_blank" rel="noopener noreferrer" data-act="apdcl" data-id="${e(x.m.no)}"${url===APDCL?` data-box="nb_${e(x.m.id)}"`:''}>${label}</a>`;
+/* copies straight away, before the new tab takes over */
+function copyNow(text){const i=document.createElement('textarea');i.value=text;i.style.cssText='position:fixed;opacity:0';document.body.append(i);i.select();let ok=false;try{ok=document.execCommand('copy')}catch{}i.remove();return ok}
 const logs=id=>S.mlog.filter(x=>x.meter===id).sort((a,b)=>a.at-b.at);
 function meter(m){
  const L=logs(m.id);let bal=null,last=null,add=0,used=0,d=0,rose=false;const iv=[];
@@ -179,15 +183,15 @@ cash(){return book('cash','Cash')},
 bank(){return book('bank','Bank')},
 power(){
  const Q=mine('meters').filter(m=>!m.off).map(meter),n=k=>Q.filter(x=>x.st===k).length;
- const row=x=>`<div class="mt${x.st==='now'?' late':''}"><div class="who">${x.m.prio?`<span class="pr" title="Priority ${x.m.prio}">${x.m.prio}</span> `:''}${ed('meter',x.m.id,x.m.name)} ${mark(x.m.ws)}${x.m.holder?`<br><span class="hn">${e(x.m.holder)}</span>`:''}<br><small>${e(x.m.no)}</small> <button class="t" data-act="copy" data-id="${e(x.m.no)}" aria-label="Copy ${e(x.m.no)}">Copy</button>${x.m.mno||x.m.load?`<br><small>${[x.m.mno&&'Meter '+e(x.m.mno),x.m.load&&e(x.m.load)+' kW'].filter(Boolean).join(' · ')}</small>`:''}${x.m.solar?`<br><small>Solar since ${nice(x.m.solar)}${billsOf(x.m).at(-1)?.[6]?`, ${Math.round(billsOf(x.m).at(-1)[6]).toLocaleString('en-IN')} units banked`:''}</small>`:''}${x.m.holder&&x.m.mno&&x.m.load?'':`<br><button class="t" style="padding:0;font-size:14px" data-act="edit" data-type="meter" data-id="${e(x.m.id)}">Add ${[!x.m.holder&&'name',!x.m.mno&&'meter number',!x.m.load&&'load'].filter(Boolean).join(', ')}</button>`}</div>
+ const row=x=>`<div class="mt${x.st==='now'?' late':''}"><div class="who">${x.m.prio?`<span class="pr" title="Priority ${x.m.prio}">${x.m.prio}</span> `:''}${ed('meter',x.m.id,x.m.name)} ${mark(x.m.ws)}${x.m.holder?`<br><span class="hn">${e(x.m.holder)}</span>`:''}<br><small>${e(x.m.no)}</small> <button class="t" data-act="copy" data-id="${e(x.m.no)}" aria-label="Copy ${e(x.m.no)}">Copy</button>${x.m.mno||x.m.load?`<br><small>${[x.m.mno&&'Meter '+e(x.m.mno),x.m.load&&e(x.m.load)+' kW'].filter(Boolean).join(' · ')}</small>`:''}${x.m.solar?`<br><small>Solar since ${nice(x.m.solar)}${billsOf(x.m).at(-1)?.[6]?`, ${Math.round(billsOf(x.m).at(-1)[6]).toLocaleString('en-IN')} units banked`:''}</small>`:''}${x.m.holder&&x.m.mno&&x.m.load?'':`<br><button class="t" style="padding:0;font-size:12px" data-act="edit" data-type="meter" data-id="${e(x.m.id)}">Add ${[!x.m.holder&&'name',!x.m.mno&&'meter number',!x.m.load&&'load'].filter(Boolean).join(', ')}</button>`}</div>
  <div class="bl"><b>${x.bal===null?'–':rs(x.bal)}</b><br><small>${x.last?'Checked '+ago(x.last.at):'No balance yet'}${x.est!==null?`<br>About ${rs(x.est)} now`:''}</small></div>
  <div class="us"><b>${x.rate?rs(Math.round(x.rate))+' a day':'–'}</b><br><small>${x.left!==null?`About ${x.left} ${x.left===1?'day':'days'} left`:x.last?'Needs a later check':''}</small></div>
  <div class="sg"><span class="tag${x.st==='now'?' r':''}">${MST[x.st]}</span>${x.want?`<br><small>Add ${rs(x.want)} to last ${e(S.cover)} days</small>`:''}${x.m.alert&&x.last?.id?.startsWith('st')?`<br><small>${e(x.m.alert)}</small>`:''}${x.rose?`<br><small>${x.m.solar?'Balance rose. Solar credit, or a recharge to add?':'Balance rose. Add the recharge.'}</small>`:''}</div>
  <form class="quick nb" data-meter="${e(x.m.id)}"><input id="nb_${e(x.m.id)}" inputmode="decimal" autocomplete="off" placeholder="New balance" aria-label="New balance for ${e(x.m.name)} ${e(x.m.no)}" value="${e(ui.draft[x.m.id])}"><button>Save</button></form>
- <div class="rc">${btn('recharge',x.m.id,'Recharge',x.st==='now'?'go':'')}${btn('hist',x.m.id,'Bills','t')}</div></div>`;
+ <div class="rc">${apdcl(APDCL_PAY,x,'Recharge now',x.st==='now'?'go':'')}${apdcl(APDCL,x,'Check balance')}${btn('recharge',x.m.id,'Record recharge','t')}${btn('hist',x.m.id,'Bills','t')}</div></div>`;
  return`<div class="top"><div><h1>Electricity</h1><p style="margin-top:8px">${n('now')} to recharge, ${n('none')+n('old')} to check, ${n('ok')} with enough balance</p>${Q.some(x=>x.want)?`<p class="m">Adding ${rs(Q.reduce((a,x)=>a+x.want,0))} in total would keep these meters going for ${e(S.cover)} days. Update old balances first.</p>`:''}</div>${btn('add','meter','Add meter')}</div>
  <section><div class="sh" style="flex-wrap:wrap"><h2>Prepaid meters</h2><a class="site" href="${APDCL}" target="_blank" rel="noopener">Open APDCL balance page</a></div>
- <p class="m" style="margin-bottom:12px;max-width:68ch">Copy a number, look it up on the APDCL page, then type the balance here and press Enter. The next meter is selected for you.</p>
+ <p class="m" style="margin-bottom:12px;max-width:68ch">Recharge now and Check balance open the APDCL page and copy that meter’s consumer number. Paste it there, then come back and type the new balance here.</p>
  ${Q.map(row).join('')||none('No meters here.')}${mine('meters').filter(m=>m.off).map(m=>`<div class="row pl"><small>${mark(m.ws)}${e(m.name)} (${e(m.no)}) is hidden</small>${btn('track',m.id,'Show again','t')}</div>`).join('')}</section>
  `},
 stock(){return stockView()},
@@ -388,6 +392,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='mbill')form('mbill',id);
  else if(act==='pay'||act==='fix'||act==='recharge')form(act,id);
  else if(act==='close')close();
+ else if(act==='apdcl'){const ok=copyNow(id);if(b.dataset.box)$(b.dataset.box)?.focus();toast(ok?`Number ${id} copied. Paste it on the APDCL page.`:`Could not copy. The number is ${id}`)}
  else if(act==='copy'){const no=()=>toast('Could not copy. The number is '+id);try{navigator.clipboard.writeText(id).then(()=>toast('Copied '+id),no)}catch{no()}}
  else if(act==='track')commit('Shown again',()=>S.meters.find(x=>x.id===id).off=false);
  else if(act==='hide'){const m=S.meters.find(x=>x.id===open.id);close();commit(m.name+' hidden',()=>m.off=true)}
