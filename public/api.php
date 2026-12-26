@@ -17,6 +17,9 @@ try {
     if (!$session) {
         reply(401, ['error' => 'Signed out']);
     }
+    if (isset($_GET['ping'])) { // only keeps the session open
+        reply(200, ['ok' => true]);
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         reply(200, load_state());
     }

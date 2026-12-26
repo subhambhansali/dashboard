@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const COOKIE = 'dash';
-const STAY = 60 * 60 * 24 * 30; // stay signed in for 30 days
+const IDLE = 60 * 5 + 90; // signed out after 5 minutes without use; the 90 seconds cover the gap between pings from public/idle.js
 const MAX_TRIES = 8;            // wrong passwords per address in 15 minutes
 
 function cookie_options(int $expires): array
@@ -11,16 +11,20 @@ function cookie_options(int $expires): array
     return ['expires' => $expires, 'path' => '/', 'secure' => !$local, 'httponly' => true, 'samesite' => 'Strict'];
 }
 
-/** The signed-in session, or null. */
+/** The signed-in session, or null. Each request keeps it open for another IDLE seconds. */
 function session(): ?array
 {
     $token = $_COOKIE[COOKIE] ?? '';
     if (!is_string($token) || strlen($token) !== 64) {
         return null;
     }
-    $row = q('SELECT s.token, s.user_id, s.csrf, u.login FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?',
-        [hash('sha256', $token), time()])->fetch();
-    return $row ?: null;
+    $row = q('SELECT s.token, s.user_id, s.csrf, u.login FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires BETWEEN ? AND ?',
+        [hash('sha256', $token), time(), time() + IDLE])->fetch();
+    if (!$row) {
+        return null;
+    }
+    q('UPDATE sessions SET expires = ? WHERE token = ?', [time() + IDLE, $row['token']]);
+    return $row;
 }
 
 function sign_in(int $userId): void
@@ -28,8 +32,8 @@ function sign_in(int $userId): void
     $token = bin2hex(random_bytes(32));
     q('DELETE FROM sessions WHERE expires < ?', [time()]);
     q('INSERT INTO sessions (token, user_id, csrf, expires) VALUES (?, ?, ?, ?)',
-        [hash('sha256', $token), $userId, bin2hex(random_bytes(32)), time() + STAY]);
-    setcookie(COOKIE, $token, cookie_options(time() + STAY));
+        [hash('sha256', $token), $userId, bin2hex(random_bytes(32)), time() + IDLE]);
+    setcookie(COOKIE, $token, cookie_options(0)); // the server decides when it ends
 }
 
 function sign_out(array $session): void

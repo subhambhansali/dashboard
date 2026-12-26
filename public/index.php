@@ -12,5 +12,6 @@ $json = json_encode(load_state(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE |
 <div id="print"></div>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="state" data-csrf="<?= h($session['csrf']) ?>"><?= $json ?></script>
+<script src="<?= h(asset('idle.js')) ?>"></script>
 <script src="<?= h(asset('app.js')) ?>"></script>
 </body></html>

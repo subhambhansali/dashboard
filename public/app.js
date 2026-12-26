@@ -54,6 +54,7 @@ async function refresh(force){
  const r=await fetch('api.php');if(r.status===401)return location.href='login.php';if(!r.ok)return;
  const s=await r.json();if(!force&&(sending||open||changes().out.length))return;
  S=s;saved=copy(s);undo=null;render()}
+addEventListener('idle',ev=>{if(changes().out.length)ev.preventDefault()}); // from idle.js
 addEventListener('beforeunload',ev=>{if(changes().out.length)ev.preventDefault()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
 addEventListener('online',()=>sync());

@@ -64,4 +64,5 @@ page_top('Settings');
 <label>Confirm new password<input type="password" name="again" autocomplete="new-password" minlength="10" required></label><button>Change password</button></form></section>
 <section><h2>Signed in as <span style="text-transform:none"><?= h($session['login']) ?></span></h2>
 <form method="post"><?= $csrf ?><input type="hidden" name="act" value="out"><button>Sign out</button></form></section>
+<script src="<?= h(asset('idle.js')) ?>"></script>
 <?php page_end();

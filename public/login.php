@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 page_top('Sign in');
 ?>
 <h1>Sign in</h1>
+<?php if (isset($_GET['idle']) && !$error): ?><p role="status">You were signed out after 5 minutes without use.</p><?php endif ?>
 <form method="post" class="stack">
 <label>Name<input name="login" autocomplete="username" required autofocus value="<?= h($_POST['login'] ?? '') ?>"></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
