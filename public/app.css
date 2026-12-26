@@ -114,7 +114,7 @@ header a{color:inherit}.set{margin-left:auto;padding:12px 0;font-weight:600}
 form.stack{display:grid;gap:14px;max-width:420px}.stack button{justify-self:start}input[type=file]{padding:9px}
 .ok{font-weight:650;border:2px solid var(--ink);padding:10px 14px}
 #offline{background:var(--ink);color:var(--bg);padding-block:8px}#offline .w{display:flex;gap:12px;align-items:center;justify-content:space-between}#offline button{border-color:var(--bg);flex:none}#offline button:hover{background:none}#offline[hidden]{display:none}
-.pw{display:flex}.pw input{flex:1;border-right:0}.pw button{flex:none;min-width:76px;border:1px solid var(--mute)}
+.pw{display:flex}.pw input{flex:1;border-right:0}.pw button{flex:none;width:52px;padding:0;display:grid;place-items:center;border:1px solid var(--mute)}
 dialog label{align-content:end}
 /* touch screens keep finger-sized buttons; 16px boxes stop phones zooming in while typing */
 @media(pointer:coarse){:root{--tap:42px}input,select{font-size:16px}}
