@@ -95,11 +95,6 @@ function reminder_text(array $s, int $nowMs): ?string
                 $lines[] = [$until($b['due']), "{$b['name']}, " . rupees($b['amount']) . ', ' . $when($until($b['due']))];
             }
         }
-        foreach ($s['todos'] as $t) {
-            if ($t['ws'] === $ws && !$t['done'] && $t['due'] !== '' && $until($t['due']) <= 0) {
-                $lines[] = [$until($t['due']), "{$t['text']}, " . $when($until($t['due']))];
-            }
-        }
         $check = [];
         foreach ($s['meters'] as $m) {
             if ($m['ws'] !== $ws || $m['off']) {

@@ -125,3 +125,6 @@ dialog label{align-content:end}
 @media(min-width:1200px){.rc .b{padding:0 4px;font-size:13px}.nb input{padding:0 8px}.nb button{padding-inline:10px}}
 .ed{display:inline-flex;margin-left:6px}.ed .t{font-size:12.5px;min-height:32px}
 @media(max-width:480px){.ed{margin:0 -8px 0 0}}
+/* to do: business on the left, personal on the right, one below the other on a phone */
+.cols{display:grid;gap:28px 48px;margin-top:20px}.cols h2{margin-bottom:12px}
+@media(min-width:700px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
