@@ -155,10 +155,12 @@ function apply_changes(array $changes): void
 function check_stock(array $changes): void
 {
     foreach ($changes as [$op, $table, $value]) {
-        if ($op === 'del' && ($table !== 'items' || q('SELECT 1 FROM moves WHERE item = ? LIMIT 1', [$value])->fetchColumn())) {
-            throw new BadInput('Stock entries are cancelled, not deleted');
+        if ($op === 'del' && $table === 'items' && q('SELECT 1 FROM moves WHERE item = ? LIMIT 1', [$value])->fetchColumn()) {
+            throw new BadInput('That item still has stock entries');
         }
     }
+    // A deleted challan takes its lines with it.
+    q('DELETE m FROM moves m LEFT JOIN challans c ON c.id = m.challan WHERE c.id IS NULL');
     if (q('SELECT 1 FROM challans WHERE no > 0 GROUP BY `date`, no HAVING COUNT(*) > 1 LIMIT 1')->fetchColumn()) {
         throw new BadInput('That challan number was just used on another device. Please enter it again');
     }

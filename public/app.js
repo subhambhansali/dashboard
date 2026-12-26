@@ -50,7 +50,7 @@ async function sync(){
  catch{again=false;offline('Your last change is not saved yet. Check your connection.')}
  sending=false;if(again)sync()}
 async function refresh(force){
- if(!force&&(sending||open||$('dlg').open||changes().out.length))return;
+ if(!force&&(sending||open||$('dlg').open||undo&&!$('toast').hidden||changes().out.length))return;
  const r=await fetch('api.php');if(r.status===401)return location.href='login.php';if(!r.ok)return;
  const s=await r.json();if(!force&&(sending||open||changes().out.length))return;
  S=s;saved=copy(s);undo=null;render()}
@@ -68,8 +68,9 @@ const mark=w=>ws==='all'?`<span class="mark ${w}">${SIDES.find(x=>x[0]===w)?.[1]
 const acc=id=>S.accounts.find(a=>a.id===id);
 const wsOf=t=>acc(t.account)?.ws;
 const bal=id=>r2(S.txns.reduce((n,t)=>n+(t.account===id?(t.kind==='expense'||t.kind==='transfer'?-t.amount:t.amount):0)+(t.kind==='transfer'&&t.to===id?t.amount:0),acc(id).opening));
-function commit(msg,fn,keep){undo=keep?null:JSON.stringify(S);fn();sync();render();toast(msg,!keep)}
-function toast(m,u){$('toast').innerHTML=`<span>${e(m)}</span>${u?'<button class="t" data-act="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,7000)}
+function commit(msg,fn,ms){undo=JSON.stringify(S);fn();sync();render();toast(msg,true,ms)}
+function toast(m,u,ms=7000){($('dlg').open?$('dlg'):document.body).append($('toast')); // a message behind an open window could not be clicked
+ $('toast').innerHTML=`<span>${e(m)}</span>${u?'<button class="t" data-act="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,ms)}
 const opts=(a,v)=>a.map(o=>{const[k,l]=Array.isArray(o)?o:[o,o];return`<option value="${e(k)}"${String(v)===String(k)?' selected':''}>${e(l)}</option>`}).join('');
 const cnt=d=>{const n=days(today(),d);return`<div class="n">${Math.abs(n)}<span>${n<0?(n===-1?'day late':'days late'):n===0?'due today':n===1?'day':'days'}</span></div>`};
 const late=d=>d&&d<today()?' late':'';
@@ -256,7 +257,8 @@ function form(type,id,vals){
  shape();if(!$('dlg').open)$('dlg').showModal()}
 /* ---- stock ----
    Every change is a challan with one move per item, and stock is the sum of the moves.
-   Nothing is erased: a wrong challan is cancelled and stays in the history. */
+   An entry can be edited, deleted, or cancelled so that it stays in the history without counting. */
+const UNDO=15000;
 const GOD=[['main','Main godown','Main'],['dubai','Dubai godown','Dubai'],['store','Store godown','Store']];
 const gn=g=>GOD.find(x=>x[0]===g)?.[1]||'';
 const item=id=>S.items.find(x=>x.id===id);
@@ -269,7 +271,7 @@ const longDay=d=>dt(d).toLocaleDateString('en-IN',{day:'numeric',month:'long',ye
 const linesOf=c=>S.moves.filter(m=>m.challan===c.id);
 const byName=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true});
 const byTime=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a.at-b.at;
-function stockNow(){const C=new Map(S.challans.filter(c=>!c.off).map(c=>[c.id,c])),q={};for(const i of S.items)q[i.id]={main:0,dubai:0,store:0};
+function stockNow(skip){const C=new Map(S.challans.filter(c=>!c.off&&c.id!==skip).map(c=>[c.id,c])),q={};for(const i of S.items)q[i.id]={main:0,dubai:0,store:0};
  for(const m of S.moves){const c=C.get(m.challan),r=q[m.item];if(!c||!r)continue;if(c.to)r[c.to]+=m.qty;if(c.from)r[c.from]-=m.qty}return q}
 /* the first day on which a godown would go below zero, or null */
 function shortage(challans,moves){const C=new Map(challans.filter(c=>!c.off).map(c=>[c.id,c])),day={};
@@ -287,7 +289,7 @@ function stockView(){
  <div class="f"><select id="sg" aria-label="Godown">${opts([['all','All godowns'],...GOD.map(x=>[x[0],x[1]])],g)}</select><input id="sq" type="search" aria-label="Search items" placeholder="Search item or size" value="${e(ui.sq)}"></div>
  ${L.length?`<table class="sk"><thead><tr><th scope="col">Item</th>${GOD.map(x=>`<th scope="col">${x[2]}</th>`).join('')}<th scope="col">Total</th><th scope="col">Kg</th></tr></thead><tbody>${L.map(x=>`<tr><th scope="row"><button class="edit" data-act="item" data-id="${e(x.i.id)}">${e(x.i.name)}</button>${x.i.kg?`<small>${kgs(x.i.kg)} kg a bag</small>`:''}</th>${GOD.map(([k])=>`<td${g===k?' class="on"':''}>${n(x.q[k])}</td>`).join('')}<td><b>${x.t.toLocaleString('en-IN')}</b></td><td>${wt(x)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">${L.length} ${L.length===1?'item':'items'}</th>${GOD.map(([k])=>`<td>${L.reduce((a,x)=>a+x.q[k],0).toLocaleString('en-IN')}</td>`).join('')}<td>${L.reduce((a,x)=>a+x.t,0).toLocaleString('en-IN')}</td><td>${known.length?kgs(known.reduce((a,x)=>a+at(x)*x.i.kg,0))+(known.length<L.length?'*':''):'–'}</td></tr></tfoot></table>${known.length&&known.length<L.length?'<p class="m" style="margin-top:8px">* Only items whose weight is known.</p>':''}`:none(S.items.length?'No items match.':'No items yet. Load your stock list from Settings, or add an item.')}</section>
  <section><h2 style="margin-bottom:12px">Challans and history</h2><div class="f"><select id="ct" aria-label="Kind">${opts([['all','Everything'],...Object.entries(KIND)],ui.ct)}</select><input id="cq" type="search" aria-label="Search challans" placeholder="Search item, party, LR or date" value="${e(ui.cq)}"></div>
- ${H.slice(0,100).map(c=>{const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0);return`<div class="row pl${c.off?' done':''}"><div><button class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)} · ${l.length} ${l.length===1?'item':'items'}</small></div><div class="end">${c.off?'<span class="tag r">Cancelled</span>':''}${c.type==='count'&&t>0?'+':''}${bags(t)}</div></div>`}).join('')||none('Nothing here yet.')}${H.length>100?`<p class="m" style="margin-top:10px">Showing the latest 100 of ${H.length}. Search to find older ones.</p>`:''}</section>`}
+ ${H.slice(0,100).map(c=>{const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0);return`<div class="row pl${c.off?' done':''}"><div><button class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)} · ${l.length} ${l.length===1?'item':'items'}</small></div><div class="end">${c.off?'<span class="tag r">Cancelled</span>':''}${c.type==='count'&&t>0?'+':''}${bags(t)}<span class="ed">${c.off?'':`<button class="t" data-act="chedit" data-id="${e(c.id)}" aria-label="Edit ${chNo(c)}, ${nice(c.date)}">Edit</button>`}<button class="t" data-act="chdel" data-id="${e(c.id)}" aria-label="Delete ${chNo(c)}, ${nice(c.date)}">Delete</button></span></div></div>`}).join('')||none('Nothing here yet.')}${H.length>100?`<p class="m" style="margin-top:10px">Showing the latest 100 of ${H.length}. Search to find older ones.</p>`:''}</section>`}
 function show(html,wide){open=null;$('dlg').className=wide?'wide':'';$('frm').innerHTML=html;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
 /* one item: what is where, and every movement with the balance after it */
 function itemView(id){const i=item(id),q=stockNow()[id],bal={main:0,dubai:0,store:0},R=[];
@@ -302,45 +304,55 @@ function sheet(c){const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0),W=l.map(m=>(it
  <table><thead><tr><th>No.</th><th>Item</th><th>Bags</th><th>Kg</th></tr></thead><tbody>${l.map((m,n)=>`<tr><td>${n+1}</td><td>${e(item(m.item)?.name)}</td><td>${m.qty}</td><td>${W[n]?kgs(W[n]):''}</td></tr>`).join('')}</tbody><tfoot><tr><td></td><td>Total</td><td>${t}</td><td>${W.length&&W.every(Boolean)?kgs(r2(W.reduce((a,b)=>a+b,0))):''}</td></tr></tfoot></table>
  ${c.no?'<div class="sig"><span>Prepared by</span><span>Received by</span></div>':''}</div>`}
 function challanView(id,ask){const c=S.challans.find(x=>x.id===id);
- show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${chNo(c)}</h2><div class="full">${sheet(c)}</div><p class="err" id="fe" role="alert">${ask?'Cancel this? The stock goes back to what it was, and the entry stays in the history.':''}</p><div class="btns full">${ask?`<button type="button" class="go" data-act="void" data-id="${e(id)}">Yes, cancel it</button><button type="button" data-act="view" data-id="${e(id)}">Keep it</button>`:`<button type="button" class="go" data-act="print" data-id="${e(id)}">Print or save PDF</button><button type="button" data-act="close">Close</button>${c.off||c.type==='opening'?'':`<button type="button" class="t" data-act="askvoid" data-id="${e(id)}">Cancel this ${c.no?'challan':'entry'}</button>`}`}</div>`,1)}
-const lineRow=()=>'<div class="ln"><input class="li" list="dl_i" placeholder="Item" aria-label="Item" autocomplete="off"><input class="lq" type="number" min="1" step="1" inputmode="numeric" placeholder="Bags" aria-label="Bags"><button type="button" class="t" data-act="lnx" aria-label="Remove this item">✕</button><small class="lh"></small></div>';
-function challanForm(type){
- const list=(id,a)=>`<datalist id="${id}">${[...new Set(a.filter(Boolean))].sort().map(x=>`<option value="${e(x)}"></option>`).join('')}</datalist>`,g=(k,l,o,v)=>`<label>${l}<select id="s_${k}">${opts([...(v?[]:[['','Choose godown']]),...GOD.filter(x=>o.includes(x[0])).map(x=>[x[0],x[1]])],v)}</select></label>`,t=(k,l,x='')=>`<label>${l}<input id="s_${k}" autocomplete="off" ${x}></label>`,any=['main','dubai','store'];
- show(`<h2 id="dh">${KIND[type]}</h2><label>Date<input id="s_date" type="date" value="${today()}" max="${today()}"></label>${type==='received'?g('to','Received at',any,''):type==='sent'?g('from','Sent from',['main','store'],''):g('from','From',any,'dubai')+g('to','To',any,'main')}
- ${type==='received'?t('party','Received from, optional','list="dl_p"'):type==='sent'?t('party','Sent to','list="dl_p"'):''}${type==='transfer'?'':t('transporter','Transporter, optional','list="dl_t"')+t('lr','LR number, optional')}${t('vehicle','Vehicle number, optional','list="dl_v"')}${type==='transfer'?t('driver','Driver name, optional','list="dl_d"')+t('assistant','Assistant name, optional','list="dl_a"'):''}${t('note','Note, optional','maxlength="250"')}
- <div class="full" id="lines"><b>Items</b>${lineRow()}</div><div class="btns full"><button type="button" data-act="lna">Add another item</button><b id="lt" style="align-self:center"></b></div>
+ show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${chNo(c)}</h2><div class="full">${sheet(c)}</div><p class="err" id="fe" role="alert">${ask?'Cancel this? The stock goes back to what it was, and the entry stays in the history.':''}</p><div class="btns full">${ask?`<button type="button" class="go" data-act="void" data-id="${e(id)}">Yes, cancel it</button><button type="button" data-act="view" data-id="${e(id)}">Keep it</button>`:`<button type="button" class="go" data-act="print" data-id="${e(id)}">Print or save PDF</button><button type="button" data-act="close">Close</button>${c.off?'':`<button type="button" class="t" data-act="chedit" data-id="${e(id)}">Edit</button>`}<button type="button" class="t" data-act="chdel" data-id="${e(id)}">Delete</button>${c.off||c.type==='opening'?'':`<button type="button" class="t" data-act="askvoid" data-id="${e(id)}">Cancel this ${c.no?'challan':'entry'}</button>`}`}</div>`,1)}
+const lineRow=(name='',qty='')=>`<div class="ln"><input class="li" list="dl_i" placeholder="Item" aria-label="Item" autocomplete="off" value="${e(name)}"><input class="lq" type="number" step="1" placeholder="Bags" aria-label="Bags" value="${e(qty)}"><button type="button" class="t" data-act="lnx" aria-label="Remove this item">✕</button><small class="lh"></small></div>`;
+/* a new challan, or an existing one (c) to edit */
+function challanForm(type,c){
+ const val=k=>c?`value="${e(c[k])}" `:'';
+ const list=(id,a)=>`<datalist id="${id}">${[...new Set(a.filter(Boolean))].sort().map(x=>`<option value="${e(x)}"></option>`).join('')}</datalist>`,g=(k,l,o,v)=>`<label>${l}<select id="s_${k}">${opts([...(v?[]:[['','Choose godown']]),...GOD.filter(x=>o.includes(x[0])).map(x=>[x[0],x[1]])],v)}</select></label>`,t=(k,l,x='')=>`<label>${l}<input id="s_${k}" autocomplete="off" ${val(k)}${x}></label>`,any=['main','dubai','store'];
+ show(`<h2 id="dh">${c?`Edit ${chNo(c).toLowerCase()}, ${nice(c.date)}`:KIND[type]}</h2><label>Date<input id="s_date" type="date" value="${c?c.date:today()}" max="${today()}"></label>${type==='received'?g('to','Received at',any,c?.to):type==='sent'?g('from','Sent from',['main','store'],c?.from):type==='transfer'?g('from','From',any,c?c.from:'dubai')+g('to','To',any,c?c.to:'main'):g('to','Godown',any,c?.to)}
+ ${type==='received'?t('party','Received from, optional','list="dl_p"'):type==='sent'?t('party','Sent to','list="dl_p"'):''}${type!=='received'&&type!=='sent'?'':t('transporter','Transporter, optional','list="dl_t"')+t('lr','LR number, optional')}${type==='opening'||type==='count'?'':t('vehicle','Vehicle number, optional','list="dl_v"')}${type==='transfer'?t('driver','Driver name, optional','list="dl_d"')+t('assistant','Assistant name, optional','list="dl_a"'):''}${t('note','Note, optional','maxlength="250"')}
+ <div class="full" id="lines"><b>${type==='count'?'Items, with the bags added or, with a minus sign, taken off':'Items'}</b>${c?linesOf(c).map(m=>lineRow(item(m.item)?.name,m.qty)).join(''):lineRow()}</div><div class="btns full"><button type="button" data-act="lna">Add another item</button><b id="lt" style="align-self:center"></b></div>
  ${['vehicle','driver','assistant'].map(k=>list('dl_'+k[0],S.challans.map(c=>c[k]))).join('')}${list('dl_i',S.items.map(i=>i.name))}${list('dl_p',S.challans.filter(c=>c.type===type).map(c=>c.party))}${list('dl_t',[...S.challans,...S.bilties].map(c=>c.transporter))}
- <p class="err" id="fe" role="alert"></p><div class="btns full"><button class="go">Save challan</button><button type="button" data-act="close">Cancel</button></div>`,1);
- open={type:'challan',id:type}}
+ <p class="err" id="fe" role="alert"></p><div class="btns full"><button class="go">${c?'Save changes':'Save challan'}</button><button type="button" data-act="close">Cancel</button></div>`,1);
+ open={type:'challan',id:type,edit:c?.id};if(c)hints()}
+const addsItems=t=>t==='received'||t==='opening';
 const formLines=()=>[...document.querySelectorAll('.ln')].map(d=>({d,name:d.querySelector('.li').value.trim().replace(/\s+/g,' '),raw:d.querySelector('.lq').value,qty:+d.querySelector('.lq').value}));
-function hints(){const q=stockNow(),from=$('s_from')?.value,L=formLines();for(const x of L){const i=x.name&&S.items.find(i=>same(i.name,x.name)),h=x.d.querySelector('.lh');
-  h.textContent=!x.name?'':!i?(open.id==='received'?'New item, it will be added':'Not on the list'):from?`${bags(q[i.id][from])} in ${gn(from)}`:'';h.classList.toggle('err',!!x.name&&(!i&&open.id!=='received'||!!i&&!!from&&x.qty>q[i.id][from]))}
- const t=L.reduce((a,x)=>a+(x.name&&x.qty>0?x.qty:0),0);$('lt').textContent=t?`Total ${bags(t)}`:''}
+function hints(){const q=stockNow(open.edit),from=$('s_from')?.value,L=formLines();for(const x of L){const i=x.name&&S.items.find(i=>same(i.name,x.name)),h=x.d.querySelector('.lh');
+  h.textContent=!x.name?'':!i?(addsItems(open.id)?'New item, it will be added':'Not on the list'):from?`${bags(q[i.id][from])} in ${gn(from)}`:'';h.classList.toggle('err',!!x.name&&(!i&&!addsItems(open.id)||!!i&&!!from&&x.qty>q[i.id][from]))}
+ const t=L.reduce((a,x)=>a+(x.name&&x.qty?x.qty:0),0);$('lt').textContent=t?`Total ${bags(t)}`:''}
 function saveChallan(){
- const type=open.id,v=k=>$('s_'+k)?.value.trim()||'',err=m=>{$('fe').textContent=m};
- const c={id:uid(),type,no:0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),driver:v('driver'),assistant:v('assistant'),note:v('note'),at:Date.now(),off:0};
+ const type=open.id,old=S.challans.find(x=>x.id===open.edit),v=k=>$('s_'+k)?.value.trim()||'',err=m=>{$('fe').textContent=m};
+ const c={id:old?.id||uid(),type,no:old?.no||0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),driver:v('driver'),assistant:v('assistant'),note:v('note'),at:old?.at||Date.now(),off:0};
  if(!c.date||c.date>today())return err('Choose a date, today or earlier.');
- if(type!=='sent'&&!c.to||type!=='received'&&!c.from)return err('Choose the godown.');
+ if(type!=='sent'&&!c.to||(type==='sent'||type==='transfer')&&!c.from)return err('Choose the godown.');
  if(type==='transfer'&&c.from===c.to)return err('Choose two different godowns.');
  if(type==='sent'&&!c.party)return err('Type who the goods are sent to.');
  const L=formLines().filter(x=>x.name||x.raw),add=[],mv=[];if(!L.length)return err('Add at least one item.');
- for(const x of L){if(!x.name)return err('One line has bags but no item.');if(!(x.qty>0)||x.qty%1||x.qty>1e6)return err(`Type whole bags for ${x.name}.`);
-  let i=[...S.items,...add].find(i=>same(i.name,x.name));if(!i){if(type!=='received')return err(`${x.name} is not on the item list. Pick a name from the list.`);i={id:uid(),name:x.name,kg:0};add.push(i)}
+ for(const x of L){if(!x.name)return err('One line has bags but no item.');if(!(type==='count'?x.qty:x.qty>0)||x.qty%1||Math.abs(x.qty)>1e6)return err(`Type whole bags for ${x.name}.`);
+  let i=[...S.items,...add].find(i=>same(i.name,x.name));if(!i){if(!addsItems(type))return err(`${x.name} is not on the item list. Pick a name from the list.`);i={id:uid(),name:x.name,kg:0};add.push(i)}
   if(mv.some(m=>m.item===i.id))return err(`${i.name} is there twice. Put it on one line.`);mv.push({id:uid(),challan:c.id,item:i.id,qty:x.qty})}
- const s=shortage([...S.challans,c],[...S.moves,...mv]);if(s)return err(shortText(s,stockNow()));
- c.no=1+Math.max(0,...S.challans.filter(x=>x.date===c.date).map(x=>x.no));
- commit(`Challan ${c.no} saved`,()=>{S.items.push(...add);S.challans.push(c);S.moves.push(...mv)},1);challanView(c.id)}
+ const C=S.challans.filter(x=>x.id!==c.id),M=S.moves.filter(m=>m.challan!==c.id),s=shortage([...C,c],[...M,...mv]);
+ if(s&&s.g===c.from)s.was=s.n+(mv.find(m=>m.item===s.i)?.qty||0); // what was there that day without this challan
+ if(s)return err(s.was<0||!mv.some(m=>m.item===s.i)||old&&c.from!==s.g?usedText(s):shortText(s,stockNow(old?.id)));
+ if(c.type!=='opening'&&c.type!=='count'&&(!old||old.date!==c.date))c.no=1+Math.max(0,...C.filter(x=>x.date===c.date).map(x=>x.no));
+ commit(old?'Changes saved':`Challan ${c.no} saved`,()=>{S.items.push(...add);if(old)S.challans[S.challans.indexOf(old)]=c;else S.challans.push(c);S.moves=[...M,...mv]},UNDO);challanView(c.id)}
+const usedText=s=>`Later entries have already used this stock: ${item(s.i).name} in ${gn(s.g)} would be ${bags(-s.n)} short.`;
+function deleteChallan(id){const c=S.challans.find(x=>x.id===id),s=shortage(S.challans.filter(x=>x!==c),S.moves);
+ if(s){const m='This cannot be deleted. '+usedText(s);if($('dlg').open&&$('fe'))$('fe').textContent=m;else toast(m,false,UNDO);return}
+ if($('dlg').open)close();commit(`${chNo(c)} deleted`,()=>{S.challans=S.challans.filter(x=>x!==c);S.moves=S.moves.filter(m=>m.challan!==id)},UNDO)}
 const shortText=(s,q)=>s.was<=q[s.i][s.g]&&s.d>=today()||s.was===q[s.i][s.g]?`Only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`:`On ${longDay(s.d)} there were only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`;
 function saveCount(id,o){const d=o.actual-stockNow()[id][o.godown];close();if(!d)return toast('The count already matches');
  const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',driver:'',assistant:'',note:o.note,at:Date.now(),off:0};
- commit('Count corrected',()=>{S.challans.push(c);S.moves.push({id:uid(),challan:c.id,item:id,qty:d})},1)}
+ commit('Count corrected',()=>{S.challans.push(c);S.moves.push({id:uid(),challan:c.id,item:id,qty:d})},UNDO)}
 function voidChallan(id){const s=shortage(S.challans.map(c=>c.id===id?{...c,off:1}:c),S.moves);
- if(s){challanView(id);return $('fe').textContent=`This cannot be cancelled, because later entries used the stock: ${item(s.i).name} in ${gn(s.g)} would be ${bags(-s.n)} short.`}
- commit('Cancelled',()=>S.challans.find(c=>c.id===id).off=Date.now(),1);challanView(id)}
+ if(s){challanView(id);return $('fe').textContent='This cannot be cancelled. '+usedText(s)}
+ commit('Cancelled',()=>S.challans.find(c=>c.id===id).off=Date.now(),UNDO);challanView(id)}
 /* the buttons of the stock screens; returns false when the button is not one of them */
 function stockAct(act,id,b){
  if(act==='challan')challanForm(id);else if(act==='item')itemView(id);else if(act==='view')challanView(id);
  else if(act==='itemedit'){$('dlg').className='';form('item',id)}else if(act==='count'){$('dlg').className='';form('count',id)}
+ else if(act==='chedit'){const c=S.challans.find(x=>x.id===id);challanForm(c.type,c)}else if(act==='chdel')deleteChallan(id);
  else if(act==='askvoid')challanView(id,1);else if(act==='void')voidChallan(id);
  else if(act==='print'){$('print').innerHTML=sheet(S.challans.find(c=>c.id===id));window.print()}
  else if(act==='lna'){$('lines').insertAdjacentHTML('beforeend',lineRow());$('lines').lastElementChild.querySelector('input').focus()}
@@ -386,7 +398,7 @@ $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(o
  if(type==='txn'&&!id)ui.month=o.date.slice(0,7);
  commit('Saved',()=>{if(id)Object.assign(S[c.k].find(x=>x.id===id),o);else S[c.k].push({...c.d(),...o,id:uid()})})});
 function close(){$('dlg').close();open=null}
-$('dlg').addEventListener('close',()=>{open=null;$('dlg').className=''});
+$('dlg').addEventListener('close',()=>{open=null;$('dlg').className='';document.body.append($('toast'))});
 $('dlg').addEventListener('change',()=>open&&shape());
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const{act,id,type}=b.dataset;
  if(act==='add')form(id);
@@ -409,7 +421,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
  else if(stockAct(act,id,b));
  else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
- else if(act==='undo'&&undo){S=JSON.parse(undo);undo=null;sync();render();toast('Undone')}
+ else if(act==='undo'&&undo){if($('dlg').open)close();S=JSON.parse(undo);undo=null;sync();render();toast('Undone')}
  else if(act==='retry')sync()});
 document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)return;ev.preventDefault();
  const raw=$('nb_'+id).value.replace(/[₹,\s]/g,''),v=Number(raw);if(raw===''||!isFinite(v))return toast('Type the balance as a number, for example 878.2');

@@ -121,3 +121,5 @@ dialog label{align-content:end}
 .ml{padding-top:0}.ml>.mt:first-of-type{border-top:0}
 @media(min-width:1200px){.ml{border-top:0}}
 @media(min-width:1200px){.rc .b{padding:0 4px;font-size:13px}.nb input{padding:0 8px}.nb button{padding-inline:10px}}
+.ed{display:inline-flex;margin-left:6px}.ed .t{font-size:12.5px;min-height:32px}
+@media(max-width:480px){.ed{margin:0 -8px 0 0}}
