@@ -137,4 +137,5 @@ textarea{font:inherit;color:inherit;text-transform:uppercase;width:100%;padding:
 .memo{font-size:13px;white-space:pre-line;overflow-wrap:anywhere;margin-top:4px}
 @media(pointer:coarse){textarea{font-size:16px}}
 @media(max-width:879px){nav .w:has(a:nth-child(9)){grid-template-columns:repeat(5,auto)}}
-.cp{min-height:32px;padding:0;font-size:13px}
+.cp{width:150px;text-align:right}.cp .t{padding:0;font-size:13px;min-height:32px}
+@media(max-width:480px){.cp{width:auto}.cp:empty{display:none}}

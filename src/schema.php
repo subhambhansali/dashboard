@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 const WS = ['personal', 'business'];
 
@@ -17,7 +17,8 @@ const GODOWNS = ['', 'main', 'dubai', 'store'];
 
 const TABLES = [
     'accounts' => ['ws' => WS, 'name' => 'str:120', 'type' => ['Cash', 'Bank', 'Other'], 'opening' => 'num',
-        'bank' => 'str:80', 'no' => 'str:30', 'branch' => 'str:80', 'ifsc' => 'str:11', 'kind' => 'str:40'], // the holder is the name
+        'bank' => 'str:80', 'no' => 'str:30', 'branch' => 'str:80', 'ifsc' => 'str:11', 'kind' => 'str:40',
+        'prio' => 'int'], // the holder is the name; prio 1 is shown first, 0 means no fixed place
     'txns' => ['date' => 'date', 'kind' => ['expense', 'income', 'transfer', 'adjust'], 'amount' => 'num', 'category' => 'str:40',
         'account' => 'str:40', 'to' => 'str:40', 'note' => 'str:250', 'bill' => 'str:40', 'prev' => 'date', 'next' => 'date',
         'principal' => 'num', 'meter' => 'str:40'],

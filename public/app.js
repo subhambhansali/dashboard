@@ -61,7 +61,7 @@ addEventListener('online',()=>sync());
 
 let ws='all',view='today',ui={side:'personal',month:today().slice(0,7),q:'',cat:'',bst:'Open',bq:'',sg:'all',sq:'',ga:'',gr:'18',gm:'add',ct:'all',cq:'',draft:{}},undo=null,open=null,tm;
 const has=w=>ws==='all'||w===ws;
-const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
+const mine=k=>{const L=S[k].filter(x=>has(x.ws));return k==='meters'||k==='accounts'?L.sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)):L};
 const home=()=>ws==='all'?'personal':ws;
 const firstAcc=w=>(S.accounts.find(a=>a.ws===w)||S.accounts[0])?.id;
 /* the Personal or Business mark, only needed when both are on screen */
@@ -135,12 +135,12 @@ const retRow=r=>`<div class="row${late(r.filed?'':r.due)}">${r.filed?'<div class
 const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed('bill',b.id,b.name)}<br><small>${mark(b.ws)}${nice(b.due)}, ${every(b.every).toLowerCase()}</small>${memo(b.note)}</div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
 const todoRow=t=>`<div class="row td${t.done?' done':''}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}</div></div>`;
 const biltyRow=b=>{const i=ST.indexOf(b.status);return`<div class="row pl"><div>${ed('bilty',b.id,`${b.party}, ${b.from} to ${b.to}`)}<br><small>${e(b.lr||'LR number awaited')} · ${e(b.transporter)} · ${e(b.invoice)} · ${e(b.packages)} pkgs · ${nice(b.date)}<br>Freight ${rs(b.freight)}, ${e(b.terms.toLowerCase())}</small></div><div class="end"><span class="tag${i?'':' r'}">${e(b.status)}</span>${i<3?btn('step',b.id,'Mark '+ST[i+1].toLowerCase()):''}</div></div>`};
-const txRow=(t,here)=>{const inn=t.kind==='income'||(t.kind==='adjust'&&t.amount>0),tr=t.kind==='transfer',from=tr&&here(acc(t.account)),into=tr&&here(acc(t.to));return`<div class="row pl"><div>${ed('txn',t.id,t.note||t.category||(t.kind==='transfer'?'Transfer':t.kind==='income'?'Money in':'Entry'))}<br><small>${mark(wsOf(t))}${nice(t.date)} · ${tr?`${e(accName(acc(t.account)))} to ${e(accName(acc(t.to)))}`:`${e(t.kind==='adjust'?'Balance correction':t.kind==='income'?'Money in':t.category)} · ${e(accName(acc(t.account)))}`}</small></div><div class="end">${tr?(from===into?'':into?'+':'−'):inn?'+':'−'}${rs(Math.abs(t.amount))}</div></div>`};
+const txRow=(t,here)=>{const inn=t.kind==='income'||(t.kind==='adjust'&&t.amount>0),tr=t.kind==='transfer',from=tr&&here(acc(t.account)),into=tr&&here(acc(t.to));return`<div class="row pl"><div>${ed('txn',t.id,t.note||t.category||(t.kind==='transfer'?'Transfer':t.kind==='income'?'Money in':'Entry'))}<br><small>${mark(wsOf(t))}${nice(t.date)} · ${tr?`${e(accName(acc(t.account)))} to ${e(accName(acc(t.to)))}`:`${e(t.kind==='adjust'?'Balance correction':t.kind==='income'?'Money in':t.category)} · ${e(accName(acc(t.account)))}`}</small></div><div class="end">${tr?(from===into?'':into?'+':'−'):inn?'+':'−'}${rs(Math.abs(t.amount))}<span class="ed"><button class="t" data-act="edit" data-type="txn" data-id="${e(t.id)}" aria-label="Edit ${e(t.note||t.category||'entry')}, ${nice(t.date)}">Edit</button><button class="t" data-act="txdel" data-id="${e(t.id)}" aria-label="Delete ${e(t.note||t.category||'entry')}, ${nice(t.date)}">Delete</button></span></div></div>`};
 const spend=m=>S.txns.filter(t=>t.kind==='expense'&&has(wsOf(t))&&t.date.startsWith(m));
 const sum=a=>r2(a.reduce((n,t)=>n+t.amount,0));
 const accName=a=>a?a.name+(a.bank?`, ${a.bank}${a.no?' '+a.no.slice(-4):''}`:''):'';
 const bankText=a=>[['ACCOUNT NAME',a.name],['BANK NAME',a.bank],['ACCOUNT NUMBER',a.no],['BRANCH NAME',a.branch],['IFSC CODE',a.ifsc],['ACCOUNT TYPE',a.kind]].filter(x=>x[1]).map(([k,v])=>`${k} – ${v.toUpperCase()}`).join('\n');
-const accRow=a=>`<div class="row pl"><div>${ed('account',a.id,a.name)}<br><small>${e([a.bank||a.type,a.kind].filter(Boolean).join(', '))}${view==='bank'&&a.no?`<br>A/c ${e(a.no)}${a.ifsc?`<br>IFSC ${e(a.ifsc)}`:''}${a.branch?`, ${e(a.branch)}`:''}</small><br>${btn('copybank',a.id,'Copy details','t cp')}`:'</small>'}</div><div class="end">${rs(bal(a.id))}${(view==='cash'||view==='bank')?btn('fix',a.id,'Correct'):''}</div></div>`;
+const accRow=a=>`<div class="row pl"><div>${ed('account',a.id,a.name)}<br><small>${e(a.bank||a.type)}</small></div><div class="end">${rs(bal(a.id))}${view==='cash'||view==='bank'?btn('fix',a.id,'Update balance'):''}${view==='bank'?`<span class="cp">${a.no?btn('copybank',a.id,'Copy bank details','t'):''}</span>`:''}</div></div>`;
 
 const total=A=>r2(A.reduce((n,a)=>n+bal(a.id),0));
 /* accounts, under a Personal and a Business subtotal in Overall */
@@ -160,12 +160,10 @@ const kindOf=a=>a.type==='Cash'?'cash':'bank';
 function book(kind,title){
  const here=a=>!!a&&has(a.ws)&&kindOf(a)===kind,A=mine('accounts').filter(here);
  const all=S.txns.filter(t=>here(acc(t.account))||here(acc(t.to))),months=[...new Set([today().slice(0,7),ui.month,...all.map(t=>t.date.slice(0,7))])].sort().reverse();
- const M=spend(ui.month).filter(t=>here(acc(t.account))),tot=sum(M),by=CATS[ws].map(c=>[c,sum(M.filter(t=>t.category===c))]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),mx=by[0]?.[1]||1;
  const L=all.filter(t=>t.date.startsWith(ui.month)&&(!ui.cat||t.category===ui.cat)&&(!ui.q||(t.note+' '+t.category+' '+t.amount).toLowerCase().includes(ui.q.toLowerCase()))).reverse().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
  const mn=m=>dt(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
  return`<div class="top"><h1>${title}</h1><div class="btns">${btn('add','txn','Add entry','go')}${btn('add','account','Add account')}</div></div>
- <div class="two"><section><h2>${kind==='cash'?'Cash in hand':'Bank balance'}</h2><div class="big">${rs(total(A))}</div>${accList(A)||none(kind==='cash'?'No cash account yet.':'No bank account yet.')}</section>
- <section><h2>Spent in ${mn(ui.month)}</h2><div class="big">${rs(tot)}</div>${ws==='all'&&tot?`<div class="split">${SIDES.map(([w,l])=>{const v=sum(M.filter(t=>wsOf(t)===w));return`<div class="bar"><span>${l}</span><i class="${w}" style="width:${v/tot*100}%"></i><span>${rs(v)}</span></div>`}).join('')}</div>`:''}${by.map(([c,v])=>`<div class="bar" title="${e(c)}: ${rs(v)}, ${Math.round(v/tot*100)}% of spending"><span>${e(c)}</span><i style="width:${v/mx*100}%"></i><span>${rs(v)}</span></div>`).join('')}</section></div>
+ <section><h2>${kind==='cash'?'Cash in hand':'Bank balance'}</h2><div class="big">${rs(total(A))}</div>${accList(A)||none(kind==='cash'?'No cash account yet.':'No bank account yet.')}</section>
  <section><h2 style="margin-bottom:12px">Entries</h2><div class="f"><select id="month" aria-label="Month">${opts(months.map(m=>[m,mn(m)]),ui.month)}</select><select id="cat" aria-label="Category">${opts([['','All categories'],...CATS[ws]],ui.cat)}</select><input id="q" type="search" aria-label="Search entries" placeholder="Search" value="${e(ui.q)}"></div>${L.map(t=>txRow(t,here)).join('')||none('No entries match.')}</section>`}
 
 const V={
@@ -235,7 +233,7 @@ function route(){let last='';try{last=localStorage.getItem(LAST)||''}catch{}
  render();if(was===ws||view==='today')scrollTo(0,0)}
 
 /* ---- forms: [field, label, type, options, required] ---- */
-const accs=all=>S.accounts.filter(a=>all||a.ws===ws).map(a=>[a.id,accName(a)+(all?`, ${a.ws}`:'')]);
+const accs=all=>S.accounts.filter(a=>all||a.ws===ws).sort((a,b)=>(a.prio||1e9)-(b.prio||1e9)).map(a=>[a.id,accName(a)+(all?`, ${a.ws}`:'')]);
 const side=()=>ws==='all'?[['ws','Belongs to','select',SIDES]]:[];
 /* start a new entry from an account on the screen being viewed */
 function pair(){const A=mine('accounts'),a=A.find(x=>kindOf(x)===view)||A[0];return{account:a?.id,to:A.find(x=>x!==a&&x.ws===a.ws)?.id}}
@@ -246,7 +244,9 @@ bill:{t:'bill',k:'bills',f:()=>{const b=open?.id&&S.bills.find(x=>x.id===open.id
 ret:{t:'GST return',k:'returns',f:()=>{const r=open?.id&&S.returns.find(x=>x.id===open.id);return[['name','Return','select',RTYPE],['month','For the month, or last month of the period','month',0,1],['due','Due date','date',0,1],...(r?[['day','Usual due day, for the next ones','number',0,1]]:[]),['every','Repeats','select',REVERY],['remind','Start reminding','select',REM],...(r?.filed?[['filed','Filed on','date'],['amount','Tax paid (₹)','number'],['ref','ARN','text']]:[]),['note','Notes','area']]},d:()=>({name:'GSTR-1',month:addM(today().slice(0,8)+'01',-1).slice(0,7),due:'',every:'m1',remind:3,filed:'',amount:0,ref:'',note:''})},
 file:{f:()=>[['filed','Filed on','date',0,1],['amount','Tax paid (₹), if any','number'],['ref','ARN, optional','text'],['note','Notes','area']]},
 txn:{t:'entry',k:'txns',f:()=>[['kind','Kind','select',[['expense','Expense'],['income','Money in'],['transfer','Transfer between accounts']]],['amount','Amount (₹)','number',0,1],['account','Account','select',accs(1)],['to','Transfer to','select',accs(1)],['category','Category','select',CATS.all],['date','Date','date',0,1],['note','Note','text']],d:()=>({kind:'expense',...pair(),date:today(),category:CATS[home()][0]})},
-account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number'],['bank','Bank name','text'],['no','Account number','text'],['branch','Branch name','text'],['ifsc','IFSC code','text'],['kind','Account type','select',[['','Not given'],'Savings account','Current account','Overdraft','Cash credit','Other']]],d:()=>({type:view==='cash'?'Cash':'Bank',opening:0,bank:'',no:'',branch:'',ifsc:'',kind:'',ws:home()})},
+/* an entry made by a bill, a recharge or a balance correction: what it belongs to stays fixed */
+fixed:{t:'entry',k:'txns',f:()=>[['amount',S.txns.find(t=>t.id===open.id)?.kind==='adjust'?'Amount (₹), with a minus if the balance went down':'Amount (₹)','number',0,1],['account','Account','select',accs(1)],['date','Date','date',0,1],['note','Note','text']]},
+account:{t:'account',k:'accounts',f:()=>[['name','Name','text',0,1],...side(),['type','Type','select',['Cash','Bank','Other']],['opening','Opening balance (₹)','number'],['bank','Bank name','text'],['no','Account number','text'],['branch','Branch name','text'],['ifsc','IFSC code','text'],['kind','Account type','select',[['','Not given'],'Savings account','Current account','Overdraft','Cash credit','Other']],['prio','Place in the list, 1 is first, 0 for none','number']],d:()=>({type:view==='cash'?'Cash':'Bank',opening:0,bank:'',no:'',branch:'',ifsc:'',kind:'',prio:0,ws:home()})},
 todo:{t:'to-do',k:'todos',f:()=>[['text','What needs doing','text',0,1],...side()],d:()=>({list:'General',done:false,ws:home()})},
 bilty:{t:'consignment',k:'bilties',f:()=>[['party','Party','text',0,1],['transporter','Transporter','text',0,1],['lr','LR number','text'],['date','Dispatch date','date',0,1],['from','From','text'],['to','To','text'],['invoice','Invoice','text'],['packages','Packages','number'],['freight','Freight (₹)','number'],['terms','Freight terms','select',['To pay','Paid']],['status','Status','select',ST]],d:()=>({date:today(),packages:1,freight:0,terms:'To pay',status:'Pending',ws:'business'})},
 meter:{t:'meter',k:'meters',f:()=>[['name','Nickname','text',0,1],['holder','Name on the connection','text'],['no','Consumer number','text',0,1],['mno','Meter number','text'],['load','Contracted load (kW)','number'],['solar','Solar installed on, optional','date'],['ws','Belongs to','select',[['personal','Personal'],['business','Business']]],['prio','Priority, 1 is first, 0 for none','number'],['low','Own alert level (₹), 0 uses the shared one','number']],d:()=>({low:0,prio:0,load:0,holder:'',mno:'',solar:'',off:false,from:'',why:'',note:'',alert:'',ws:home()})},
@@ -257,19 +257,20 @@ fix:{f:()=>[['amount','Actual balance now (₹)','number',0,1]]}};
 const monthDays=k=>new Date(+k.slice(0,4),+k.slice(5),0).getDate();
 function form(type,id,vals){
  const c=F[type],rec=id&&c.k?S[c.k].find(x=>x.id===id):null;if(id&&c.k&&!rec)return;
- const lock=type==='txn'&&rec&&(rec.bill||rec.meter||rec.kind==='adjust');
+ if(type==='txn'&&rec&&(rec.bill||rec.meter||rec.kind==='adjust'))return form('fixed',id);
+ const lock=type==='fixed';
  const b=type==='pay'&&S.bills.find(x=>x.id===id),a=type==='fix'&&acc(id),rx=type==='file'&&S.returns.find(x=>x.id===id);
  const mr=type==='recharge'&&meter(S.meters.find(x=>x.id===id));
  const lm=addM(today().slice(0,8)+'01',-1).slice(0,7);
  const v=vals||rec||(rx?{...rx,filed:today(),amount:rx.amount||''}:type==='mbill'?{month:lm,days:monthDays(lm)}:mr?{amount:mr.want||'',account:firstAcc(mr.m.ws),date:today(),inc:mr.rose?'yes':'no'}:b?{amount:b.amount,account:firstAcc(b.ws),date:today()}:a?{amount:bal(id)}:c.d());
  open={type,id};
  const bm=type==='mbill'&&S.meters.find(x=>x.id===id);
- const h=rx?`${rx.name} for ${monthName(rx.month)} filed`:type==='count'?`Correct count: ${item(id).name}`:bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Correct ${a.name}`:lock?rec.note:(id?'Edit ':'Add ')+c.t;
- $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. Removing it also takes it off the meter balance.':rec.bill?'This is a bill payment. Removing it marks that bill unpaid again.':'This is a balance correction. Removing it restores the earlier balance.'}</p>`:c.f().map(([k,l,t,o])=>`<label id="l_${k}"${t==='area'?' class="full"':''}>${l}${t==='area'?`<textarea id="f_${k}" rows="3" maxlength="1000">${e(v[k])}</textarea>`:t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join(''))+
+ const h=rx?`${rx.name} for ${monthName(rx.month)} filed`:type==='count'?`Correct count: ${item(id).name}`:bm?`${bm.name}: add a month`:mr?`Recharge ${mr.m.name}, ${mr.m.no}`:b?`Pay ${b.name}`:a?`Update balance: ${accName(a)}`:(id?'Edit ':'Add ')+c.t;
+ $('frm').innerHTML=`<h2 id="dh">${e(h)}</h2>`+(lock?`<p>${rec.meter?'This is an electricity recharge. A new amount also changes the meter balance, and deleting it takes it off the meter.':rec.bill?'This is a bill payment. Deleting it marks that bill unpaid again.':'This is a balance correction. Deleting it restores the earlier balance.'}</p>`:'')+c.f().map(([k,l,t,o])=>`<label id="l_${k}"${t==='area'?' class="full"':''}>${l}${t==='area'?`<textarea id="f_${k}" rows="3" maxlength="1000">${e(v[k])}</textarea>`:t==='select'?`<select id="f_${k}">${opts(o,v[k])}</select>`:`<input id="f_${k}" type="${t}"${t==='number'?' step="any" inputmode="decimal"':''} value="${e(v[k])}" autocomplete="off">`}</label>`).join('')+
  (mr?'<p class="m">This records a recharge you have already made. It does not pay APDCL.</p>':'')+
  (rx&&rx.every!=='0'?'<p class="m">The next one is added for you.</p>':'')+
  (type==='meter'&&id&&logs(id).length?`<div class="full"><b>History</b>${logs(id).reverse().slice(0,8).map(x=>`<div class="row pl"><span>${nice(iso(new Date(x.at)))}, ${x.kind==='check'?'balance':'recharge'}</span><span class="end">${rs(x.amount)}<button type="button" class="t" data-act="dellog" data-id="${e(x.id)}">Remove</button></span></div>`).join('')}</div>`:'')+
- `<p class="err" id="fe" role="alert"></p><div class="btns full">${lock?'':`<button class="go">${b?'Mark paid':mr?'Record recharge':rx?'Mark filed':'Save'}</button>`}<button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">${lock?'Remove entry':'Delete'}</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
+ `<p class="err" id="fe" role="alert"></p><div class="btns full"><button class="go">${b?'Mark paid':mr?'Record recharge':rx?'Mark filed':'Save'}</button><button type="button" data-act="close">Cancel</button>${rec?`<button type="button" class="t" data-act="del">Delete</button>`:''}${type==='meter'&&rec?'<button type="button" class="t" data-act="hide">Hide</button>':''}</div>`;
  shape();if(!$('dlg').open)$('dlg').showModal()}
 /* ---- stock ----
    Every change is a challan with one move per item, and stock is the sum of the moves.
@@ -391,7 +392,7 @@ function shape(){
 function read(){const o={};for(const[k,,t]of F[open.type].f()){const el=$('f_'+k);if(el)o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
 $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(open.type==='challan')return saveChallan();
  const{type,id}=open,c=F[type],noClose=type==='mbill'&&$('f_close').value==='',o=read(),err=m=>$('fe').textContent=m;
- for(const[k,l,t,,q]of c.f()){if(q&&o[k]==='')return err(l+' is needed.');if(t==='number'){if(o[k]==='')o[k]=0;if(o[k]<0&&!['fix','check'].includes(type)&&k!=='opening'&&k!=='close')return err(l+' cannot be negative.')}}
+ for(const[k,l,t,,q]of c.f()){if(q&&o[k]==='')return err(l+' is needed.');if(t==='number'){if(o[k]==='')o[k]=0;if(o[k]<0&&!['fix','check'].includes(type)&&k!=='opening'&&k!=='close'&&type!=='fixed')return err(l+' cannot be negative.')}}
  if(['pay','txn','recharge'].includes(type)&&!(o.amount>0))return err('Enter an amount above zero.');
  if(['pay','txn','recharge'].includes(type)&&!o.account)return err('Add an account first.');
  if(type==='txn'){if(o.kind==='transfer'&&(!o.to||o.to===o.account))return err('Choose two different accounts.');if(o.kind!=='transfer')o.to='';if(o.kind!=='expense')o.category=''}
@@ -401,7 +402,9 @@ $('frm').addEventListener('submit',ev=>{ev.preventDefault();if(!open)return;if(o
  if(type==='mbill'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(!(o.days>=1&&o.days<=100)||o.days%1)return err('Number of days should be a whole number from 1 to 100.')}
  if(type==='meter'){if(o.prio%1)return err('Priority should be a whole number.');o.no=o.no.replace(/[\s-]/g,'');if(!/^\d{1,12}$/.test(o.no))return err('The consumer number should have up to 12 digits.');o.no=o.no.padStart(12,'0');if(S.meters.some(x=>x.no===o.no&&x.id!==id))return err('This number is already on the list.')}
  if(type==='bill'){o.remind=+o.remind;o.day=dt(o.due).getDate();const old=S.bills.find(x=>x.id===id);if(old){if(old.due===o.due)o.day=old.day;else o.done=false}}
- if(type==='account'){if(o.type!=='Bank')for(const k of['bank','no','branch','ifsc','kind'])o[k]='';o.no=o.no.replace(/[\s-]/g,'');o.ifsc=o.ifsc.replace(/\s/g,'').toUpperCase();if(o.no&&!/^[A-Za-z0-9]{5,30}$/.test(o.no))return err('Check the account number.');if(o.ifsc&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(o.ifsc))return err('The IFSC code should be 11 characters, like ABCD0123456.')}
+ if(type==='fixed'){const t=S.txns.find(x=>x.id===id);if(t.kind==='adjust'?!o.amount:!(o.amount>0))return err('Enter an amount'+(t.kind==='adjust'?'.':' above zero.'));if(o.date>today()&&o.date!==t.date)return err('Choose a date, today or earlier.');
+  close();return commit('Saved',()=>{const l=S.mlog.find(x=>x.txn===id);if(l){l.amount=o.amount;if(o.date!==t.date)l.at=Math.min(Date.now(),dt(o.date).getTime()+432e5)}Object.assign(t,o)})}
+ if(type==='account'){if(o.prio%1)return err('The place in the list should be a whole number.');if(o.type!=='Bank')for(const k of['bank','no','branch','ifsc','kind'])o[k]='';o.no=o.no.replace(/[\s-]/g,'');o.ifsc=o.ifsc.replace(/\s/g,'').toUpperCase();if(o.no&&!/^[A-Za-z0-9]{5,30}$/.test(o.no))return err('Check the account number.');if(o.ifsc&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(o.ifsc))return err('The IFSC code should be 11 characters, like ABCD0123456.')}
  if(type==='ret'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.month))return err('Type the month like 2026-12.');if(S.returns.some(x=>x.id!==id&&x.name===o.name&&x.month===o.month&&o.name!=='Other'))return err('This return is already on the list.');
   o.remind=+o.remind;if(!id)o.day=dt(o.due).getDate();else if(!(o.day>=1&&o.day<=31)||o.day%1)return err('The usual due day should be from 1 to 31.')}
  if((type==='ret'||type==='file')&&o.filed>today())return err('Choose a filing date, today or earlier.');
@@ -428,6 +431,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='mbill')form('mbill',id);
  else if(['pay','fix','recharge','file'].includes(act))form(act,id);
  else if(act==='copybank'){const no=()=>toast('Could not copy the bank details');try{navigator.clipboard.writeText(bankText(acc(id))).then(()=>toast('Bank details copied'),no)}catch{no()}}
+ else if(act==='txdel')commit('Entry deleted',()=>dropTxn(id),UNDO);
  else if(act==='gststart')commit('Two returns added',()=>{for(const[name,day]of[['GSTR-1',11],['GSTR-3B',20]]){let due=today().slice(0,8)+day;if(due<today())due=addM(due,1);S.returns.push({id:uid(),name,month:addM(due,-1).slice(0,7),due,day,every:'m1',remind:3,filed:'',amount:0,ref:'',note:''})}});
  else if(act==='close')close();
  else if(act==='apdcl'){const ok=copyNow(id);if(b.dataset.box)$(b.dataset.box)?.focus();toast(ok?`Consumer number ${id} copied. Paste it on the APDCL page.`:`Could not copy. The consumer number is ${id}`)}
@@ -440,7 +444,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='del'){const{type,id}=open;
   if(type==='item'&&S.moves.some(m=>m.item===id))return $('fe').textContent='This item has stock entries, so it cannot be deleted.';
   if(type==='account'&&S.txns.some(t=>t.account===id||t.to===id))return $('fe').textContent='This account has entries, so it cannot be deleted.';
-  close();commit('Deleted',()=>{if(type==='txn')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
+  close();commit('Deleted',()=>{if(type==='txn'||type==='fixed')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
  else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
  else if(stockAct(act,id,b));
  else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
