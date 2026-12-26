@@ -51,7 +51,7 @@ async function sync(){
  catch{again=false;offline('Your last change is not saved yet. Check your connection.')}
  sending=false;if(again)sync()}
 async function refresh(force){
- if(!force&&(sending||open||$('dlg').open||undo&&!$('toast').hidden||changes().out.length))return;
+ if(!force&&(ui.me!=null||sending||open||$('dlg').open||undo&&!$('toast').hidden||changes().out.length))return;
  const r=await fetch('api.php');if(r.status===401)return location.href='login.php';if(!r.ok)return;
  const s=await r.json();if(!force&&(sending||open||changes().out.length))return;
  S=s;saved=copy(s);undo=null;render()}
@@ -131,6 +131,14 @@ function quick(t){
 /* ---- screens ---- */
 const memo=t=>t?`<p class="memo">${e(t)}</p>`:'';
 const monthName=m=>dt(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+/* notes: one a line in memos.text, and a ticked one starts with "[x] ". ui.me is the line being edited. */
+const noteLines=()=>(S.memos.find(m=>m.id==='gst')?.text||'').split('\n').filter(l=>l.trim());
+function setNotes(L){const text=L.join('\n');if(text.length>5000)return toast('The notes are full. Remove some old ones first.'),false;let m=S.memos.find(x=>x.id==='gst');if(!m)S.memos.push(m={id:'gst',text});m.text=text;return true}
+function notesView(){const N=noteLines().map((l,n)=>{const done=l.startsWith('[x] ');return{n,done,text:done?l.slice(4):l}}).sort((a,b)=>a.done-b.done||a.n-b.n);
+ return`${N.map(x=>`<div class="row td nt${x.done?' done':''}"><button class="chk" data-act="ntick" data-id="${x.n}" aria-label="${x.done?'Reopen':'Finish'} ${e(x.text)}">${x.done?'✓':''}</button><div>${ui.me===x.n?`<form id="nef"><input id="ne" aria-label="Change note" maxlength="500" autocomplete="off" value="${e(x.text)}"></form>`:`<button class="edit" data-act="nedit" data-id="${x.n}">${e(x.text)}</button>`}</div><button class="t nx" data-act="ndel" data-id="${x.n}" aria-label="Delete note ${e(x.text)}" title="Delete">✕</button></div>`).join('')}<form id="nf" class="nf"><input id="nn" maxlength="500" autocomplete="off" placeholder="Type a note" value="${e(ui.nn||'')}"><button class="plus" aria-label="Add note" title="Add note">+</button></form>`}
+/* leaving the box keeps the change; the redraw waits a moment so a click on another button is not lost */
+function endNote(){const n=ui.me,v=$('ne')?.value.trim().replace(/\s+/g,' ');if(n==null)return;ui.me=null;const L=noteLines(),d=L[n]?.startsWith('[x] ')?'[x] ':'';
+ if(v&&L[n]!=null&&d+v!==L[n]){undo=JSON.stringify(S);L[n]=d+v;if(setNotes(L)){sync();toast('Note changed',true)}}setTimeout(render,200)}
 const retRow=r=>`<div class="row${late(r.filed?'':r.due)}">${r.filed?'<div class="n">✓<span>filed</span></div>':cnt(r.due)}<div>${ed('ret',r.id,r.name)}<br><small>For ${monthName(r.month)}, ${r.filed?`filed ${nice(r.filed)}${r.ref?`, ARN ${e(r.ref)}`:''}`:`due ${nice(r.due)}`}</small>${memo(r.note)}</div><div class="end">${r.filed?(r.amount?rs(r.amount):''):btn('file',r.id,'Mark filed')}</div></div>`;
 const billRow=b=>`<div class="row${b.done?' done':late(b.due)}">${b.done?'<div class="n">✓<span>paid</span></div>':cnt(b.due)}<div>${ed('bill',b.id,b.name)}<br><small>${mark(b.ws)}${nice(b.due)}, ${every(b.every).toLowerCase()}</small>${memo(b.note)}</div><div class="end">${rs(b.amount)}${b.done?'':btn('pay',b.id,'Pay')}</div></div>`;
 const todoRow=t=>`<div class="row td${t.done?' done':''}"><button class="chk" data-act="tick" data-id="${e(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${e(t.text)}">${t.done?'✓':''}</button><div>${ed('todo',t.id,t.text)}</div></div>`;
@@ -205,7 +213,7 @@ gst(){
  const P=S.returns.filter(r=>!r.filed).sort((a,b)=>a.due<b.due?-1:1),D=S.returns.filter(r=>r.filed).sort((a,b)=>a.filed<b.filed?1:a.filed>b.filed?-1:0);
  return`<div class="top"><h1>GST</h1>${btn('add','ret','Add return','go')}</div>
  <div class="two"><section><h2 style="margin-bottom:12px">Returns to file</h2>${P.map(retRow).join('')||none('No returns to file.')}${S.returns.length?'':`<p class="m" style="margin-bottom:10px">File every month? This adds GSTR-1, due on the 11th, and GSTR-3B, due on the 20th. You can change the dates.</p>${btn('gststart','','Add monthly GSTR-1 and GSTR-3B')}`}</section>
- <section><div class="sh"><h2><label for="memo_gst">Notes to remember</label></h2><small id="ms" role="status"></small></div><textarea id="memo_gst" rows="5" maxlength="5000" placeholder="Type here. It is saved by itself.">${e(S.memos.find(m=>m.id==='gst')?.text)}</textarea>
+ <section><h2 style="margin-bottom:12px"><label for="nn">Notes to remember</label></h2>${notesView()}
  <h2 style="margin:26px 0 12px;border-top:3px solid;padding-top:14px">GST calculator</h2><div class="f"><label>Amount (₹)<input id="ga" inputmode="decimal" autocomplete="off" value="${e(ui.ga)}"></label><label>GST rate<select id="gr">${opts(GRATE.map(r=>[r,r+'%']),ui.gr)}</select></label><label>The amount is<select id="gm">${opts([['add','Without GST'],['in','With GST included']],ui.gm)}</select></label></div><div id="go" role="status">${gstOut()}</div></section></div>
  <section><h2 style="margin-bottom:12px">Filed</h2>${D.map(retRow).join('')||none('Nothing filed yet.')}</section>`},
 stock(){return stockView()},
@@ -473,6 +481,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(type==='item'&&S.moves.some(m=>m.item===id))return $('fe').textContent='This item has stock entries, so it cannot be deleted.';
   if(type==='account'&&S.txns.some(t=>t.account===id||t.to===id))return $('fe').textContent='This account has entries, so it cannot be deleted.';
   close();commit('Deleted',()=>{if(type==='txn'||type==='fixed')dropTxn(id);else if(type==='meter'){S.meters=S.meters.filter(x=>x.id!==id);S.mlog=S.mlog.filter(x=>x.meter!==id);S.mbills=S.mbills.filter(x=>x.meter!==id)}else S[F[type].k]=S[F[type].k].filter(x=>x.id!==id)})}
+ else if(act==='nedit'){ui.me=+id;render();const x=$('ne');x.focus();x.setSelectionRange(x.value.length,x.value.length)}
+ else if(act==='ntick'){const L=noteLines(),d=L[id].startsWith('[x] ');L[id]=d?L[id].slice(4):'[x] '+L[id];commit(d?'Reopened':'Done',()=>setNotes(L))}
+ else if(act==='ndel'){const L=noteLines();L.splice(id,1);commit('Note deleted',()=>setNotes(L))}
  else if(act==='tick'){const t=S.todos.find(x=>x.id===id);commit(t.done?'Reopened':'Done',()=>t.done=!t.done)}
  else if(stockAct(act,id,b));
  else if(act==='step'){const x=S.bilties.find(x=>x.id===id),n=ST[ST.indexOf(x.status)+1];if(n==='Received'&&!x.lr){form('bilty',id,{...x,status:n});$('fe').textContent='Add the LR number, then save.';$('f_lr').focus();return}commit('Marked '+n.toLowerCase(),()=>x.status=n)}
@@ -483,11 +494,12 @@ document.addEventListener('submit',ev=>{const id=ev.target.dataset.meter;if(!id)
  const F=[...document.querySelectorAll('[data-meter]')].map(x=>x.dataset.meter),nx=F[F.indexOf(id)+1];delete ui.draft[id];
  commit('Balance saved',()=>S.mlog.push({id:uid(),meter:id,at:Date.now(),kind:'check',amount:r2(v)}));(nx&&$('nb_'+nx)||$('nb_'+id))?.focus()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='qf')return;ev.preventDefault();const x=quick($('qi').value);if(!x)return preview(),$('qi').value||($('qp').textContent='Include an amount, for example 450');ui.quick='';commit(`Added ${rs(x.amount)} to ${x.category}`,()=>S.txns.push({id:uid(),kind:'expense',to:'',...x}))});
-/* notes save themselves a moment after typing stops */
-let memoT;async function saveMemo(){clearTimeout(memoT);await sync();if($('ms'))$('ms').textContent=changes().out.length?'Not saved yet':'Saved'}
-function typeMemo(id,text){let m=S.memos.find(x=>x.id===id);if(!m)S.memos.push(m={id,text:''});m.text=text;if(undo){undo=null;$('toast').hidden=true}$('ms').textContent='';clearTimeout(memoT);memoT=setTimeout(saveMemo,700)}
-$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('memo_'))return typeMemo(i.slice(5),v);if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='ga'){ui.ga=v;$('go').innerHTML=gstOut()}else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
-$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(i.startsWith('memo_'))saveMemo();if(i==='sz'){zero=ev.target.checked?'yes':'no';try{localStorage.setItem('stock-zero',zero)}catch{}render()}if(['month','cat','bst','gr','gm','sg','ct'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('focusout',ev=>{if(ev.target.id==='ne')endNote()});
+$('main').addEventListener('keydown',ev=>{if(ev.key==='Escape'&&ev.target.id==='ne'){ui.me=null;render()}});
+document.addEventListener('submit',ev=>{const f=ev.target.id;if(f!=='nf'&&f!=='nef')return;ev.preventDefault();if(f==='nef')return endNote();
+ const v=$('nn').value.trim().replace(/\s+/g,' ').replace(/^(\[x\] )+/,'');if(!v)return $('nn').focus();const L=[...noteLines(),v];if(L.join('\n').length>5000)return setNotes(L);ui.nn='';commit('Note added',()=>setNotes(L));$('nn').focus()});
+$('main').addEventListener('input',ev=>{const i=ev.target.id,v=ev.target.value;if(i==='nn'){ui.nn=v;return}if(i.startsWith('nb_'))ui.draft[i.slice(3)]=v;else if(i==='ga'){ui.ga=v;$('go').innerHTML=gstOut()}else if(i==='qi'){ui.quick=v;preview()}else if(['q','bq','sq','cq'].includes(i)){ui[i]=v;render()}});
+$('main').addEventListener('change',ev=>{const i=ev.target.id,v=ev.target.value;if(i==='sz'){zero=ev.target.checked?'yes':'no';try{localStorage.setItem('stock-zero',zero)}catch{}render()}if(['month','cat','bst','gr','gm','sg','ct'].includes(i)){ui[i]=v;render()}});
 /* date and clock in the top bar; the screens are redrawn when the day changes */
 let shownDay=today();
 function tick(){const d=new Date(),[s,b]=$('now').children,t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase(),part=o=>d.toLocaleDateString('en-IN',o),day=[d.getDate(),part({month:'long'}),d.getFullYear(),part({weekday:'long'})].join(' ');

@@ -158,4 +158,7 @@ dialog[open]{display:flex;flex-direction:column}dialog .x{order:-1;position:stic
 .plus{width:var(--tap);padding:0;font-size:24px;font-weight:700;line-height:1}
 /* a thick line where the month changes */
 .hs tbody tr.mo{border-top:4px solid var(--ink)}
-.sh h2 label{font:inherit;display:inline}
+h2 label{font:inherit;display:inline}
+/* notes with tick boxes */
+.row.nt{grid-template-columns:auto minmax(0,1fr) auto}.nt .edit{text-align:left;overflow-wrap:anywhere}.nt.done .edit{text-decoration:line-through}.nt input,.nf input{width:100%}.nx{text-decoration:none;padding-inline:8px}
+.nf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
