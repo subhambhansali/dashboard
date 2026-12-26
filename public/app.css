@@ -55,11 +55,14 @@ label{display:grid;gap:4px;font-size:13px;font-weight:600;align-content:start}
 #toast{position:fixed;left:50%;translate:-50%;bottom:78px;background:var(--ink);color:var(--bg);padding:6px 8px 6px 16px;display:flex;align-items:center;gap:10px;z-index:9;width:max-content;max-width:calc(100vw - 24px)}
 #toast[hidden]{display:none}#toast button:hover{background:none}
 footer{border-top:1px solid var(--line);padding-block:14px;display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center}
-.mt{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px 16px;border-top:1px solid var(--line);padding-block:12px;align-items:center}
+.mt{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;border-top:1px solid var(--line);padding-block:14px;align-items:start}.mt>*{grid-column:span 2}.mt>.who,.mt>.sg,.mt>.nb{grid-column:1/-1}.mt>.bl,.mt>.us{grid-column:span 3}
+.mt>[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:700;color:var(--mute);margin-bottom:4px}.mt>.nb{flex-wrap:wrap}.mt>.nb::before{flex:1 0 100%;margin-bottom:-4px}.nb input{flex:1}.mt .tag{display:inline-block;margin-block:4px 2px}.mh{display:none}
 .mt b{font-variant-numeric:tabular-nums}.bl b{font-size:19px;font-weight:800}.late .bl b{color:var(--red)}.mt small{font-variant-numeric:tabular-nums}
 .hn{font-size:13px;overflow-wrap:anywhere}.nb button{padding-inline:12px}.rc button{width:100%}.f label{align-content:end}
 .site{display:inline-flex;align-items:center;min-height:var(--tap);padding:0 16px;background:var(--red);color:var(--onred);font-weight:600;text-decoration:none}
-@media(min-width:1000px){.mt{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) 200px 142px}}
+@media(min-width:700px){.mt{grid-template-columns:repeat(4,minmax(0,1fr))}.mt>*,.mt>.who,.mt>.sg,.mt>.nb,.mt>.bl,.mt>.us{grid-column:auto}}
+@media(min-width:1200px){.mt,.mh{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.25fr) 106px 88px 76px 176px;gap:12px;padding-inline:12px}.mt{align-items:center}.mt>[data-l]::before{display:none}
+.mh{display:grid;align-items:center;position:sticky;top:0;z-index:2;background:var(--ink);color:var(--bg);padding-block:10px;font-size:12px;font-weight:700;line-height:1.25}.mh+.mt{border-top:0}}
 @media(min-width:880px){body{padding-bottom:0}nav{position:static;border-top:0;border-bottom:1px solid var(--line)}nav .w{padding-inline:max(4vw,16px);gap:28px}nav a{flex:none;padding:15px 0;font-size:14px}nav a[aria-current]{box-shadow:inset 0 -4px var(--red)}.two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}#toast{bottom:24px}}
 @media(max-width:879px){.two>div{display:contents}.two>div>section:first-child{order:-1;padding-bottom:12px}}
 @media(max-width:480px){nav a{flex:auto;font-size:12px}.row{grid-template-columns:60px minmax(0,1fr) auto;gap:2px 10px}.pl{grid-template-columns:minmax(0,1fr) auto}.row .n{font-size:27.5px}.row .end{flex-direction:column;align-items:end;gap:4px}.bar{grid-template-columns:minmax(0,7em) minmax(0,1fr) 5.2em}}
@@ -113,4 +116,5 @@ form.stack{display:grid;gap:14px;max-width:420px}.stack button{justify-self:star
 dialog label{align-content:end}
 /* touch screens keep finger-sized buttons; 16px boxes stop phones zooming in while typing */
 @media(pointer:coarse){:root{--tap:42px}input,select{font-size:16px}}
-.rc{display:grid;gap:6px}.rc a.b{display:grid;place-items:center;min-height:var(--tap);padding:0 6px;border:2px solid var(--ink);color:inherit;font-weight:600;text-decoration:none;text-align:center;line-height:1.15}.rc a.b:hover{background:var(--soft)}.rc a.go{background:var(--red);border-color:var(--red);color:var(--onred)}.rc .t{min-height:28px;padding:0;font-size:12px}
+.rc{display:grid;gap:6px}.rc .b{width:100%;display:grid;place-items:center;min-height:var(--tap);padding:0 6px;border:2px solid var(--ink);color:inherit;font-weight:600;text-decoration:none;text-align:center;line-height:1.15}.rc .b:hover{background:var(--soft)}.rc .go{background:var(--red);border-color:var(--red);color:var(--onred)}.rc .t{min-height:28px;padding:0;font-size:12px}
+@media(max-width:480px){.rc .b{font-size:12px;padding:0 2px}}@media(max-width:340px){.rc .b{font-size:11px;letter-spacing:-.02em}}
