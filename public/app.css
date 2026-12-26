@@ -141,3 +141,6 @@ textarea{font:inherit;color:inherit;text-transform:uppercase;width:100%;padding:
 @media(max-width:480px){.cp{width:auto}.cp:empty{display:none}}
 .tk{display:flex;align-items:center;gap:10px;min-height:var(--tap);font-weight:600;cursor:pointer}.tk input{width:22px;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--red);cursor:pointer}
 @media(max-width:560px){.tk{grid-column:1/-1}}
+/* stock list: tight rows, so that many items fit on one screen */
+.sk tbody :is(th,td){padding-block:2px;line-height:1.3}.sk tbody .edit{min-height:0;padding-block:3px;line-height:1.3}
+@media(max-width:800px){.sk tbody tr{padding-block:3px}.sk tbody :is(th,td){padding-block:0}.sk tbody th:first-child{padding-block:0}.sk tbody .edit{padding-block:4px 2px}}
