@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const WS = ['personal', 'business'];
 
@@ -84,6 +84,9 @@ function install(): void
             q("DELETE FROM `$table` WHERE meter IN (SELECT id FROM meters WHERE name IN ('AMB', '5TH'))");
         }
         q("DELETE FROM meters WHERE name IN ('AMB', '5TH')");
+    }
+    if ($from > 0 && $from < 4) {
+        q("UPDATE todos SET list = 'Consignment' WHERE list = 'Bilty'");
     }
     set_setting('schema', (string)SCHEMA_VERSION);
 }
