@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 const WS = ['personal', 'business'];
 
@@ -42,7 +42,8 @@ const TABLES = [
     'challans' => ['type' => ['received', 'sent', 'transfer', 'opening', 'count'], 'no' => 'int', 'date' => 'date', 'from' => GODOWNS,
         'to' => GODOWNS, 'party' => 'str:120', 'transporter' => 'str:120', 'lr' => 'str:60', 'vehicle' => 'str:40', 'driver' => 'str:120', 'assistant' => 'str:120',
         'note' => 'str:250',
-        'at' => 'big', 'off' => 'big'], // off: when it was cancelled, 0 while it counts
+        'at' => 'big', 'off' => 'big', // off: when it was cancelled, 0 while it counts
+        'past' => 'bool'], // an old transfer: it left "from", but "to" was counted separately and is not added to
     'moves' => ['challan' => 'str:40', 'item' => 'str:40', 'qty' => 'int'],
 ];
 

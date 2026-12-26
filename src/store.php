@@ -136,6 +136,8 @@ function apply_changes(array $changes): void
                 put_row($target, $value);
             } elseif ($op === 'del' && is_string($target) && isset(TABLES[$target])) {
                 q("DELETE FROM `$target` WHERE id = ?", [clean_id($value)]);
+            } elseif ($op === 'clear' && $target === 'challans') {
+                q('DELETE FROM moves WHERE challan = ?', [clean_id($value)]);
             } else {
                 throw new BadInput('The change was not understood');
             }
@@ -165,7 +167,7 @@ function check_stock(array $changes): void
         throw new BadInput('That challan number was just used on another device. Please enter it again');
     }
     $short = q("SELECT i.name FROM (
-            SELECT c.`to` AS place, m.item, m.qty FROM moves m JOIN challans c ON c.id = m.challan WHERE c.off = 0 AND c.`to` <> ''
+            SELECT c.`to` AS place, m.item, m.qty FROM moves m JOIN challans c ON c.id = m.challan WHERE c.off = 0 AND c.past = 0 AND c.`to` <> ''
             UNION ALL
             SELECT c.`from`, m.item, -m.qty FROM moves m JOIN challans c ON c.id = m.challan WHERE c.off = 0 AND c.`from` <> ''
         ) s JOIN items i ON i.id = s.item GROUP BY s.place, s.item, i.name HAVING SUM(s.qty) < 0 LIMIT 1")->fetchColumn();
@@ -182,6 +184,27 @@ function changes_from_file(string $json): array
         throw new BadInput('This is not a dashboard data file');
     }
     $changes = [];
+    // An item already saved under another id is the same item, and a known weight or packet count is never replaced by an unknown one.
+    $same = [];
+    foreach (is_array($data['data']['items'] ?? null) ? $data['data']['items'] : [] as $n => $row) {
+        $id = clean_id($row['id'] ?? null);
+        $saved = q('SELECT id, kg, pkts FROM items WHERE id = ? OR name = ? ORDER BY id = ? DESC LIMIT 1', [$id, clean('str:120', $row['name'] ?? '', 'items: name'), $id])->fetch();
+        if ($saved) {
+            $same[$id] = $data['data']['items'][$n]['id'] = $saved['id'];
+            foreach (['kg', 'pkts'] as $c) {
+                $data['data']['items'][$n][$c] = (float)($row[$c] ?? 0) ?: $saved[$c];
+            }
+        }
+    }
+    foreach (is_array($data['data']['moves'] ?? null) ? $data['data']['moves'] : [] as $n => $row) {
+        $data['data']['moves'][$n]['item'] = $same[$row['item'] ?? ''] ?? $row['item'] ?? '';
+    }
+    // The lines of a challan in the file replace the lines it has now.
+    if (isset($data['data']['moves'])) {
+        foreach (is_array($data['data']['challans'] ?? null) ? $data['data']['challans'] : [] as $row) {
+            $changes[] = ['clear', 'challans', $row['id'] ?? null];
+        }
+    }
     foreach ($data['data'] as $key => $value) {
         if (isset(SETTINGS[$key])) {
             $changes[] = ['set', $key, $value];

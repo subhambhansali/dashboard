@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $changes = changes_from_file((string)file_get_contents($file['tmp_name']));
                 apply_changes($changes);
-                $done = count($changes) . ' records loaded.';
+                $done = count(array_filter($changes, fn($c) => $c[0] !== 'clear')) . ' records loaded.';
             } catch (BadInput $e) {
                 $error = 'Nothing was loaded. ' . $e->getMessage() . '.';
             }

@@ -289,10 +289,10 @@ const linesOf=c=>S.moves.filter(m=>m.challan===c.id);
 const byName=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true});
 const byTime=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a.at-b.at;
 function stockNow(skip){const C=new Map(S.challans.filter(c=>!c.off&&c.id!==skip).map(c=>[c.id,c])),q={};for(const i of S.items)q[i.id]={main:0,dubai:0,store:0};
- for(const m of S.moves){const c=C.get(m.challan),r=q[m.item];if(!c||!r)continue;if(c.to)r[c.to]+=m.qty;if(c.from)r[c.from]-=m.qty}return q}
+ for(const m of S.moves){const c=C.get(m.challan),r=q[m.item];if(!c||!r)continue;if(c.to&&!c.past)r[c.to]+=m.qty;if(c.from)r[c.from]-=m.qty}return q}
 /* the first day on which a godown would go below zero, or null */
 function shortage(challans,moves){const C=new Map(challans.filter(c=>!c.off).map(c=>[c.id,c])),day={};
- for(const m of moves){const c=C.get(m.challan);if(!c)continue;for(const[g,s]of[[c.to,1],[c.from,-1]])if(g){const k=m.item+'|'+g;day[k]??={};day[k][c.date]=(day[k][c.date]||0)+s*m.qty}}
+ for(const m of moves){const c=C.get(m.challan);if(!c)continue;for(const[g,s]of[[c.past?'':c.to,1],[c.from,-1]])if(g){const k=m.item+'|'+g;day[k]??={};day[k][c.date]=(day[k][c.date]||0)+s*m.qty}}
  for(const k in day){let n=0;for(const d of Object.keys(day[k]).sort()){const was=n;n+=day[k][d];if(n<0){const[i,g]=k.split('|');return{i,g,d,n,was}}}}return null}
 const path=c=>c.type==='received'?`${c.party?e(c.party)+' to ':'Into '}${gn(c.to)}`:c.type==='sent'?`${gn(c.from)} to ${e(c.party)}`:c.type==='transfer'?`${gn(c.from)} to ${gn(c.to)}`:gn(c.to);
 function stockView(){
@@ -311,8 +311,8 @@ function show(html,wide){open=null;$('dlg').className=wide?'wide':'';$('frm').in
 /* one item: what is where, and every movement with the balance after it */
 function itemView(id){const i=item(id),q=stockNow()[id],bal={main:0,dubai:0,store:0},R=[];
  for(const c of S.challans.filter(c=>linesOf(c).some(m=>m.item===id)).sort(byTime)){const k=linesOf(c).filter(m=>m.item===id).reduce((a,m)=>a+m.qty,0);
-  if(!c.off){if(c.to)bal[c.to]+=k;if(c.from)bal[c.from]-=k}
-  R.push(`<div class="row pl${c.off?' done':''}"><div><button type="button" class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)}</small></div><div class="end"><span>${c.off?'<span class="tag r">Cancelled</span>':`${c.type==='transfer'?'':c.from||k<0?'−':'+'}${Math.abs(k)}<br><small>${[c.from,c.to].filter(Boolean).map(g=>`${GOD.find(x=>x[0]===g)[2]} ${bal[g]}`).join(', ')}</small>`}</span></div></div>`)}
+  if(!c.off){if(c.to&&!c.past)bal[c.to]+=k;if(c.from)bal[c.from]-=k}
+  R.push(`<div class="row pl${c.off?' done':''}"><div><button type="button" class="edit" data-act="view" data-id="${e(c.id)}">${chNo(c)}, ${nice(c.date)}</button><br><small>${c.no?KIND[c.type]+' · ':''}${path(c)}</small></div><div class="end"><span>${c.off?'<span class="tag r">Cancelled</span>':`${c.type==='transfer'&&!c.past?'':c.from||k<0?'−':'+'}${Math.abs(k)}<br><small>${[c.from,c.past?'':c.to].filter(Boolean).map(g=>`${GOD.find(x=>x[0]===g)[2]} ${bal[g]}`).join(', ')}</small>`}</span></div></div>`)}
  show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${e(i.name)}</h2><p>${GOD.map(([k,,s])=>`${s} ${q[k]}`).join(', ')}. ${i.pkts?`${kgs(i.pkts)} ${i.pkts===1?'packet':'packets'} a bag. `:''}${i.kg?`${kgs(i.kg)} kg a bag, ${kgs((q.main+q.dubai+q.store)*i.kg)} kg in all.`:'Weight not added yet.'}</p><div class="btns full"><button type="button" data-act="itemedit" data-id="${e(id)}">Edit name, packets or kg</button><button type="button" data-act="count" data-id="${e(id)}">Correct count</button><button type="button" data-act="close">Close</button></div><div class="full"><b>History, latest first</b>${R.reverse().join('')||none('No movements yet.')}</div>`)}
 /* the printed copy, also shown on screen */
 function sheet(c){const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0),W=l.map(m=>(item(m.item)?.kg||0)*m.qty),row=(k,v)=>v?`<div><span>${k}</span><b>${e(v)}</b></div>`:'';
@@ -321,7 +321,7 @@ function sheet(c){const l=linesOf(c),t=l.reduce((a,m)=>a+m.qty,0),W=l.map(m=>(it
  <table><thead><tr><th>No.</th><th>Item</th><th>Bags</th><th>Kg</th></tr></thead><tbody>${l.map((m,n)=>`<tr><td>${n+1}</td><td>${e(item(m.item)?.name)}</td><td>${m.qty}</td><td>${W[n]?kgs(W[n]):''}</td></tr>`).join('')}</tbody><tfoot><tr><td></td><td>Total</td><td>${t}</td><td>${W.length&&W.every(Boolean)?kgs(r2(W.reduce((a,b)=>a+b,0))):''}</td></tr></tfoot></table>
  ${c.no?'<div class="sig"><span>Prepared by</span><span>Received by</span></div>':''}</div>`}
 function challanView(id,ask){const c=S.challans.find(x=>x.id===id);
- show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${chNo(c)}</h2><div class="full">${sheet(c)}</div><p class="err" id="fe" role="alert">${ask?'Cancel this? The stock goes back to what it was, and the entry stays in the history.':''}</p><div class="btns full">${ask?`<button type="button" class="go" data-act="void" data-id="${e(id)}">Yes, cancel it</button><button type="button" data-act="view" data-id="${e(id)}">Keep it</button>`:`<button type="button" class="go" data-act="print" data-id="${e(id)}">Print or save PDF</button><button type="button" data-act="close">Close</button>${c.off?'':`<button type="button" class="t" data-act="chedit" data-id="${e(id)}">Edit</button>`}<button type="button" class="t" data-act="chdel" data-id="${e(id)}">Delete</button>${c.off||c.type==='opening'?'':`<button type="button" class="t" data-act="askvoid" data-id="${e(id)}">Cancel this ${c.no?'challan':'entry'}</button>`}`}</div>`,1)}
+ show(`<h2 id="dh" tabindex="-1" autofocus style="outline:0">${chNo(c)}</h2><div class="full">${sheet(c)}</div>${c.past?`<p class="m full">Old challan. These bags left ${gn(c.from)}, but were not added to ${gn(c.to)}.</p>`:''}<p class="err" id="fe" role="alert">${ask?'Cancel this? The stock goes back to what it was, and the entry stays in the history.':''}</p><div class="btns full">${ask?`<button type="button" class="go" data-act="void" data-id="${e(id)}">Yes, cancel it</button><button type="button" data-act="view" data-id="${e(id)}">Keep it</button>`:`<button type="button" class="go" data-act="print" data-id="${e(id)}">Print or save PDF</button><button type="button" data-act="close">Close</button>${c.off?'':`<button type="button" class="t" data-act="chedit" data-id="${e(id)}">Edit</button>`}<button type="button" class="t" data-act="chdel" data-id="${e(id)}">Delete</button>${c.off||c.type==='opening'?'':`<button type="button" class="t" data-act="askvoid" data-id="${e(id)}">Cancel this ${c.no?'challan':'entry'}</button>`}`}</div>`,1)}
 const lineRow=(name='',qty='')=>`<div class="ln"><input class="li" list="dl_i" placeholder="Item" aria-label="Item" autocomplete="off" value="${e(name)}"><input class="lq" type="number" step="1" placeholder="Bags" aria-label="Bags" value="${e(qty)}"><button type="button" class="t" data-act="lnx" aria-label="Remove this item">✕</button><small class="lh"></small></div>`;
 /* a new challan, or an existing one (c) to edit */
 function challanForm(type,c){
@@ -340,7 +340,7 @@ function hints(){const q=stockNow(open.edit),from=$('s_from')?.value,L=formLines
  const t=L.reduce((a,x)=>a+(x.name&&x.qty?x.qty:0),0);$('lt').textContent=t?`Total ${bags(t)}`:''}
 function saveChallan(){
  const type=open.id,old=S.challans.find(x=>x.id===open.edit),v=k=>$('s_'+k)?.value.trim()||'',err=m=>{$('fe').textContent=m};
- const c={id:old?.id||uid(),type,no:old?.no||0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),driver:v('driver'),assistant:v('assistant'),note:v('note'),at:old?.at||Date.now(),off:0};
+ const c={id:old?.id||uid(),type,no:old?.no||0,date:v('date'),from:v('from'),to:v('to'),party:v('party'),transporter:v('transporter'),lr:v('lr'),vehicle:v('vehicle'),driver:v('driver'),assistant:v('assistant'),note:v('note'),at:old?.at||Date.now(),off:0,past:!!old?.past};
  if(!c.date||c.date>today())return err('Choose a date, today or earlier.');
  if(type!=='sent'&&!c.to||(type==='sent'||type==='transfer')&&!c.from)return err('Choose the godown.');
  if(type==='transfer'&&c.from===c.to)return err('Choose two different godowns.');
@@ -352,7 +352,7 @@ function saveChallan(){
  const C=S.challans.filter(x=>x.id!==c.id),M=S.moves.filter(m=>m.challan!==c.id),s=shortage([...C,c],[...M,...mv]);
  if(s&&s.g===c.from)s.was=s.n+(mv.find(m=>m.item===s.i)?.qty||0); // what was there that day without this challan
  if(s)return err(s.was<0||!mv.some(m=>m.item===s.i)||old&&c.from!==s.g?usedText(s):shortText(s,stockNow(old?.id)));
- if(c.type!=='opening'&&c.type!=='count'&&(!old||old.date!==c.date))c.no=1+Math.max(0,...C.filter(x=>x.date===c.date).map(x=>x.no));
+ if(!old)c.no=1+Math.max(0,...C.map(x=>x.no)); // one series, never restarted
  commit(old?'Changes saved':`Challan ${c.no} saved`,()=>{S.items.push(...add);if(old)S.challans[S.challans.indexOf(old)]=c;else S.challans.push(c);S.moves=[...M,...mv]},UNDO);challanView(c.id)}
 const usedText=s=>`Later entries have already used this stock: ${item(s.i).name} in ${gn(s.g)} would be ${bags(-s.n)} short.`;
 function deleteChallan(id){const c=S.challans.find(x=>x.id===id),s=shortage(S.challans.filter(x=>x!==c),S.moves);
@@ -360,7 +360,7 @@ function deleteChallan(id){const c=S.challans.find(x=>x.id===id),s=shortage(S.ch
  if($('dlg').open)close();commit(`${chNo(c)} deleted`,()=>{S.challans=S.challans.filter(x=>x!==c);S.moves=S.moves.filter(m=>m.challan!==id)},UNDO)}
 const shortText=(s,q)=>s.was<=q[s.i][s.g]&&s.d>=today()||s.was===q[s.i][s.g]?`Only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`:`On ${longDay(s.d)} there were only ${bags(s.was)} of ${item(s.i).name} in ${gn(s.g)}.`;
 function saveCount(id,o){const d=o.actual-stockNow()[id][o.godown];close();if(!d)return toast('The count already matches');
- const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',driver:'',assistant:'',note:o.note,at:Date.now(),off:0};
+ const c={id:uid(),type:'count',no:0,date:today(),from:'',to:o.godown,party:'',transporter:'',lr:'',vehicle:'',driver:'',assistant:'',note:o.note,at:Date.now(),off:0,past:false};
  commit('Count corrected',()=>{S.challans.push(c);S.moves.push({id:uid(),challan:c.id,item:id,qty:d})},UNDO)}
 function voidChallan(id){const s=shortage(S.challans.map(c=>c.id===id?{...c,off:1}:c),S.moves);
  if(s){challanView(id);return $('fe').textContent='This cannot be cancelled. '+usedText(s)}
