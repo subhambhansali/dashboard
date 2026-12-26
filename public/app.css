@@ -128,3 +128,6 @@ dialog label{align-content:end}
 /* to do: business on the left, personal on the right, one below the other on a phone */
 .cols{display:grid;gap:28px 48px}.cols h2{margin-bottom:12px}
 @media(min-width:700px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* compact, so that at least 10 fit on one screen; the tick box stays full size on touch screens */
+.row.td{grid-template-columns:auto minmax(0,1fr);gap:0 12px;padding-block:2px}.td .edit{padding-block:5px}
+@media(pointer:fine){.td .chk{width:26px;height:26px;min-height:26px;font-size:15px}}
