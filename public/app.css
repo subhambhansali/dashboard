@@ -98,7 +98,9 @@ section{container-type:inline-size}
 .sig{display:flex;justify-content:space-between;gap:40px;padding-top:64px}.sig span{flex:0 1 220px;border-top:1px solid;padding-top:4px;text-align:center;font-size:12px}.void{color:var(--red);font-weight:800;margin-bottom:10px}
 #print{display:none}
 @media print{@page{size:A4;margin:14mm}:root{color-scheme:light}body{padding:0;background:#fff;color:#000}body>*{display:none!important}body>#print{display:block!important}.ch{border:0;padding:0}}
-@media(max-width:640px){.sk,.sk tbody,.sk thead,.sk tfoot{display:block}.sk tr{display:grid;column-gap:8px;align-items:end;grid-template-columns:repeat(6,minmax(0,1fr));padding-block:6px}.sk th:first-child{grid-column:1/-1;padding-block:4px 0}.sk thead th:first-child{display:none}.sk th,.sk td{width:auto;padding:4px 0}.sk thead tr{border:0;padding-block:0}}
+/* name on the left, the two per-bag columns in the exact centre, godowns and total on the right */
+@media(min-width:801px){.sk{table-layout:fixed}.sk th,.sk td{width:8%}.sk th:first-child{width:38%}.sk :is(th,td):nth-child(2),.sk :is(th,td):nth-child(3){width:12%;padding-inline:7px;text-align:center}.sk :is(th,td):nth-child(4){width:14%}}
+@media(max-width:800px){.sk,.sk tbody,.sk thead,.sk tfoot{display:block}.sk tr{display:grid;column-gap:8px;align-items:end;grid-template-columns:repeat(6,minmax(0,1fr));padding-block:6px}.sk th:first-child{grid-column:1/-1;padding-block:4px 0}.sk thead th:first-child{display:none}.sk th,.sk td{width:auto;padding:4px 0}.sk thead tr{border:0;padding-block:0}}
 @media(max-width:560px){.top .btns button{padding-inline:12px}.ch{padding:12px}.ln{grid-template-columns:minmax(0,1fr) 44px;border-top:1px solid var(--line);padding-top:8px}.ln .li{grid-column:1/-1}}
 @media(max-width:340px){nav .w:has(a:nth-child(8)) a{font-size:10.5px;letter-spacing:-.03em}}
 
