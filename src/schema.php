@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 const WS = ['personal', 'business'];
 
@@ -33,7 +33,7 @@ const TABLES = [
     'mbills' => ['meter' => 'str:40', 'month' => 'month', 'units' => 'num', 'cost' => 'num', 'days' => 'int', 'recharge' => 'num',
         'exported' => 'num', 'banked' => 'num'],
     // Stock. A challan has one move per item; stock in hand is always the sum of the moves.
-    'items' => ['name' => 'str:120', 'kg' => 'num'], // kg in one bag, 0 while not known
+    'items' => ['name' => 'str:120', 'pkts' => 'int', 'kg' => 'num'], // packets and kg in one bag, 0 while not known
     'challans' => ['type' => ['received', 'sent', 'transfer', 'opening', 'count'], 'no' => 'int', 'date' => 'date', 'from' => GODOWNS,
         'to' => GODOWNS, 'party' => 'str:120', 'transporter' => 'str:120', 'lr' => 'str:60', 'vehicle' => 'str:40', 'driver' => 'str:120', 'assistant' => 'str:120',
         'note' => 'str:250',
