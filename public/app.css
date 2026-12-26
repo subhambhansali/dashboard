@@ -67,7 +67,7 @@ footer{border-top:1px solid var(--line);padding-block:14px;display:flex;gap:4px 
 .now{display:flex;align-items:baseline;gap:18px;margin-left:auto;white-space:nowrap}.now b{font-size:30px;line-height:1.1;font-weight:800;font-stretch:112%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.now span{font-size:18px;font-weight:600}
 .app .set{display:grid;place-items:center;width:44px;height:44px;padding:0;margin:0 -8px 0 0}
 @media(max-width:880px){#ws{flex:1}.now{order:1;flex:1 0 100%;justify-content:space-between}.now b{font-size:26px}.now span{font-size:17px}}
-@media(max-width:340px){.now span{font-size:15px}}
+@media(max-width:480px){.now{gap:10px}.now b{font-size:20px}.now span{font-size:14px}}@media(max-width:340px){.now b{font-size:18px}.now span{font-size:12.5px}}
 
 /* Overall view */
 .mark{display:inline-block;font-size:12px;line-height:1.35;font-weight:700;padding:1px 6px;border:1px solid var(--ink);color:var(--ink);white-space:nowrap;margin-right:3px}.mark.business{background:var(--ink);color:var(--bg)}
