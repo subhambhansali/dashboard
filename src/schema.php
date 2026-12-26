@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Types: str:N text up to N characters, num money or units, int, big, bool, date (empty allowed),
  *        month (2026-11, empty allowed), or a list of allowed values.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const WS = ['personal', 'business'];
 
@@ -101,6 +101,9 @@ function install(): void
         foreach (['MAIN' => 'MAIN LINE', '4TH' => '4TH FLOOR', 'GROUND' => 'GROUND FLOOR'] as $old => $new) {
             q('UPDATE meters SET name = ? WHERE name = ?', [$new, $old]);
         }
+    }
+    if ($from > 0 && $from < 8) {
+        q("UPDATE meters SET name = '1ST FLOOR' WHERE name = '1ST'");
     }
     set_setting('schema', (string)SCHEMA_VERSION);
 }
