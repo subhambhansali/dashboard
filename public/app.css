@@ -139,4 +139,5 @@ textarea{font:inherit;color:inherit;text-transform:uppercase;width:100%;padding:
 @media(max-width:879px){nav .w:has(a:nth-child(9)){grid-template-columns:repeat(5,auto)}}
 .cp{width:150px;text-align:right}.cp .t{padding:0;font-size:13px;min-height:32px}
 @media(max-width:480px){.cp{width:auto}.cp:empty{display:none}}
-@media(max-width:560px){#sz{grid-column:1/-1}}
+.tk{display:flex;align-items:center;gap:10px;min-height:var(--tap);font-weight:600;cursor:pointer}.tk input{width:22px;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--red);cursor:pointer}
+@media(max-width:560px){.tk{grid-column:1/-1}}
